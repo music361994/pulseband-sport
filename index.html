@@ -1,0 +1,2610 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <meta name="theme-color" content="#0F172A" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+  <meta name="apple-mobile-web-app-title" content="PulseBand" />
+  <title>PulseBand Sport - Registro de Entrenamientos</title>
+  <script>
+    // Configuración PWA con icono PNG dinámico y Service Worker externo (./sw.js)
+    (function setupPWA() {
+      function createPngIcon(size) {
+        const canvas = document.createElement('canvas');
+        canvas.width = size;
+        canvas.height = size;
+        const ctx = canvas.getContext('2d');
+        ctx.fillStyle = '#0F172A';
+        ctx.beginPath();
+        ctx.roundRect(0, 0, size, size, size * 0.22);
+        ctx.fill();
+
+        // Pulso decorativo
+        ctx.strokeStyle = '#10B981';
+        ctx.lineWidth = Math.max(4, size * 0.05);
+        ctx.lineCap = 'round';
+        ctx.lineJoin = 'round';
+        ctx.beginPath();
+        ctx.moveTo(size * 0.18, size * 0.55);
+        ctx.lineTo(size * 0.36, size * 0.55);
+        ctx.lineTo(size * 0.45, size * 0.30);
+        ctx.lineTo(size * 0.55, size * 0.72);
+        ctx.lineTo(size * 0.64, size * 0.45);
+        ctx.lineTo(size * 0.82, size * 0.45);
+        ctx.stroke();
+
+        return canvas.toDataURL('image/png');
+      }
+
+      const icon192 = createPngIcon(192);
+      const icon512 = createPngIcon(512);
+
+      const appleIcon = document.createElement('link');
+      appleIcon.rel = 'apple-touch-icon';
+      appleIcon.href = icon192;
+      document.head.appendChild(appleIcon);
+
+      const manifest = {
+        id: './index.html',
+        name: 'PulseBand Sport',
+        short_name: 'PulseBand',
+        description: 'Control de entrenamientos con pulsera biométrica e importación QWatch Pro',
+        start_url: './index.html',
+        scope: './',
+        display: 'standalone',
+        orientation: 'portrait',
+        background_color: '#F1F5F9',
+        theme_color: '#0F172A',
+        icons: [
+          { src: icon192, sizes: '192x192', type: 'image/png', purpose: 'any' },
+          { src: icon512, sizes: '512x512', type: 'image/png', purpose: 'any maskable' }
+        ]
+      };
+
+      const manifestBlob = new Blob([JSON.stringify(manifest)], { type: 'application/manifest+json' });
+      const manifestLink = document.createElement('link');
+      manifestLink.rel = 'manifest';
+      manifestLink.href = URL.createObjectURL(manifestBlob);
+      document.head.appendChild(manifestLink);
+
+      if ('serviceWorker' in navigator) {
+        window.addEventListener('load', () => {
+          navigator.serviceWorker.register('./sw.js').catch(() => {});
+        });
+      }
+    })();
+  </script>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script crossorigin src="https://unpkg.com/react@18/umd/react.production.min.js"></script>
+  <script crossorigin src="https://unpkg.com/react-dom@18/umd/react-dom.production.min.js"></script>
+  <script src="https://unpkg.com/@babel/standalone/babel.min.js"></script>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
+  <style>
+    body {
+      font-family: 'Inter', -apple-system, BlinkMacSystemFont, sans-serif;
+      background-color: #F1F5F9;
+      color: #0F172A;
+      -webkit-tap-highlight-color: transparent;
+    }
+    @keyframes pulseRing {
+      0% { transform: scale(0.95); opacity: 0.7; }
+      70% { transform: scale(1.12); opacity: 0; }
+      100% { transform: scale(0.95); opacity: 0; }
+    }
+    .pulse-ring {
+      animation: pulseRing 2s infinite;
+    }
+  </style>
+</head>
+<body>
+  <div id="root"></div>
+
+  <script type="text/babel">
+    const { useState, useEffect, useMemo } = React;
+
+    // --- ICONOS SVG AUTOCONTENIDOS ---
+    const Icon = ({ name, className = "w-5 h-5" }) => {
+      const icons = {
+        activity: <polyline points="22 12 18 12 15 21 9 3 6 12 2 12" />,
+        play: <polygon points="6 3 20 12 6 21 6 3" />,
+        square: <rect x="5" y="5" width="14" height="14" rx="2" />,
+        watch: <><circle cx="12" cy="12" r="6" /><polyline points="12 10 12 12 13 13" /><path d="m16.13 7.66-.81-4.05a2 2 0 0 0-2-1.61h-2.68a2 2 0 0 0-2 1.61l-.78 4.05" /><path d="m7.88 16.36.8 4a2 2 0 0 0 2 1.61h2.72a2 2 0 0 0 2-1.61l.81-4.05" /></>,
+        upload: <><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4" /><polyline points="17 8 12 3 7 8" /><line x1="12" y1="3" x2="12" y2="15" /></>,
+        download: <><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4" /><polyline points="7 10 12 15 17 10" /><line x1="12" y1="15" x2="12" y2="3" /></>,
+        barChart: <><line x1="12" y1="20" x2="12" y2="10" /><line x1="18" y1="20" x2="18" y2="4" /><line x1="6" y1="20" x2="6" y2="16" /></>,
+        heart: <path d="M19 14c1.49-1.46 3-3.21 3-5.5A5.5 5.5 0 0 0 16.5 3c-1.76 0-3 .5-4.5 2-1.5-1.5-2.74-2-4.5-2A5.5 5.5 0 0 0 2 8.5c0 2.3 1.5 4.05 3 5.5l7 7Z" />,
+        flame: <path d="M8.5 14.5A2.5 2.5 0 0 0 11 12c0-1.38-.5-2-1-3-1.072-2.143-.224-4.054 2-6 .5 2.5 2 4.9 4 6.5 2 1.6 3 3.5 3 5.5a7 7 0 1 1-14 0c0-1.153.433-2.294 1-3a2.5 2.5 0 0 0 2.5 2.5z" />,
+        clock: <><circle cx="12" cy="12" r="10" /><polyline points="12 6 12 12 16 14" /></>,
+        check: <polyline points="20 6 9 17 4 12" />,
+        checkCircle: <><path d="M22 11.08V12a10 10 0 1 1-5.93-9.14" /><polyline points="22 4 12 14.01 9 11.01" /></>,
+        plus: <><line x1="12" y1="5" x2="12" y2="19" /><line x1="5" y1="12" x2="19" y2="12" /></>,
+        trash: <><polyline points="3 6 5 6 21 6" /><path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2" /></>,
+        sparkles: <><path d="m12 3-1.9 5.8a2 2 0 0 1-1.3 1.3L3 12l5.8 1.9a2 2 0 0 1 1.3 1.3L12 21l1.9-5.8a2 2 0 0 1 1.3-1.3L21 12l-5.8-1.9a2 2 0 0 1-1.3-1.3Z" /></>,
+        shield: <><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10" /><path d="m9 12 2 2 4-4" /></>,
+        info: <><circle cx="12" cy="12" r="10" /><line x1="12" y1="16" x2="12" y2="12" /><line x1="12" y1="8" x2="12.01" y2="8" /></>,
+        x: <><line x1="18" y1="6" x2="6" y2="18" /><line x1="6" y1="6" x2="18" y2="18" /></>,
+        sliders: <><line x1="4" y1="21" x2="4" y2="14" /><line x1="4" y1="10" x2="4" y2="3" /><line x1="12" y1="21" x2="12" y2="12" /><line x1="12" y1="8" x2="12" y2="3" /><line x1="20" y1="21" x2="20" y2="16" /><line x1="20" y1="12" x2="20" y2="3" /><line x1="1" y1="14" x2="7" y2="14" /><line x1="9" y1="8" x2="15" y2="8" /><line x1="17" y1="16" x2="23" y2="16" /></>,
+        calendar: <><rect x="3" y="4" width="18" height="18" rx="2" ry="2" /><line x1="16" y1="2" x2="16" y2="6" /><line x1="8" y1="2" x2="8" y2="6" /><line x1="3" y1="10" x2="21" y2="10" /></>,
+        chevronLeft: <polyline points="15 18 9 12 15 6" />,
+        chevronRight: <polyline points="9 18 15 12 9 6" />,
+        refresh: <><path d="M3 12a9 9 0 0 1 9-9 9.75 9.75 0 0 1 6.74 2.74L21 8" /><path d="M21 3v5h-5" /><path d="M21 12a9 9 0 0 1-9 9 9.75 9.75 0 0 1-6.74-2.74L3 16" /><path d="M8 16H3v5" /></>
+      };
+      return (
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" className={className}>
+          {icons[name] || null}
+        </svg>
+      );
+    };
+
+    // --- CATÁLOGO DE TUS 4 DEPORTES ---
+    const SPORTS = [
+      {
+        id: 'gym',
+        name: 'Gimnasio de Fuerza',
+        shortName: 'Gimnasio',
+        emoji: '🏋️',
+        color: '#6366F1',
+        bgSoft: 'bg-indigo-50 text-indigo-700 border-indigo-200',
+        activeCard: 'bg-indigo-600 text-white border-indigo-600',
+        stimulusLabel: 'Estímulo Muscular y Metabólico',
+        hormonalRank: '1º Recomendado (Conversión T4→T3)',
+        defaultAvgHr: 118,
+        defaultMaxHr: 146,
+        metricsConfig: {
+          hasMuscleBlocks: true,
+          extraFieldLabel: 'Series totales / Carga',
+          extraPlaceholder: 'Ej. 16 series · Carga media-alta'
+        }
+      },
+      {
+        id: 'swim',
+        name: 'Natación en Piscina',
+        shortName: 'Natación',
+        emoji: '🏊',
+        color: '#0EA5E9',
+        bgSoft: 'bg-sky-50 text-sky-700 border-sky-200',
+        activeCard: 'bg-sky-600 text-white border-sky-600',
+        stimulusLabel: 'Aeróbico Global Sin Impacto',
+        hormonalRank: '3º Equilibrio cardiovascular',
+        defaultAvgHr: 134,
+        defaultMaxHr: 158,
+        metricsConfig: {
+          hasDistanceMeters: true,
+          extraFieldLabel: 'Distancia (metros) / Estilo',
+          extraPlaceholder: 'Ej. 1500m crol continuo'
+        }
+      },
+      {
+        id: 'basketball',
+        name: 'Baloncesto',
+        shortName: 'Baloncesto',
+        emoji: '🏀',
+        color: '#F97316',
+        bgSoft: 'bg-orange-50 text-orange-700 border-orange-200',
+        activeCard: 'bg-orange-600 text-white border-orange-600',
+        stimulusLabel: 'Mixto Anaeróbico y Neuromuscular',
+        hormonalRank: '4º Alta intensidad (vigilar descanso)',
+        defaultAvgHr: 152,
+        defaultMaxHr: 181,
+        metricsConfig: {
+          hasSessionFormat: true,
+          extraFieldLabel: 'Formato (Partido / Tiro / 3x3)',
+          extraPlaceholder: 'Ej. Partido 5x5 intenso'
+        }
+      },
+      {
+        id: 'walk',
+        name: 'Andar / Caminata',
+        shortName: 'Andar',
+        emoji: '🚶',
+        color: '#10B981',
+        bgSoft: 'bg-emerald-50 text-emerald-700 border-emerald-200',
+        activeCard: 'bg-emerald-600 text-white border-emerald-600',
+        stimulusLabel: 'Base Aeróbica Zona 2',
+        hormonalRank: '2º Regulador de cortisol',
+        defaultAvgHr: 104,
+        defaultMaxHr: 122,
+        metricsConfig: {
+          hasDistanceKm: true,
+          extraFieldLabel: 'Distancia (km) / Ritmo',
+          extraPlaceholder: 'Ej. 5.4 km ritmo vivo'
+        }
+      }
+    ];
+
+    const GYM_BLOCKS = [
+      { id: 'legs', label: 'Piernas', emoji: '🦵' },
+      { id: 'upper', label: 'Tronco superior', emoji: '💪' },
+      { id: 'core', label: 'Core', emoji: '🎯' }
+    ];
+
+    const INTENSITY_LEVELS = [
+      { id: 'low', label: 'Suave (Z1–Z2)', rpeRange: [1, 4], factor: 1.0, badge: 'bg-emerald-100 text-emerald-800' },
+      { id: 'moderate', label: 'Moderada (Z2–Z3)', rpeRange: [5, 7], factor: 1.45, badge: 'bg-sky-100 text-sky-800' },
+      { id: 'high', label: 'Intensa (Z4–Z5)', rpeRange: [8, 10], factor: 2.1, badge: 'bg-orange-100 text-orange-800' }
+    ];
+
+    const getRelativeDate = (daysOffset) => {
+      const d = new Date();
+      d.setDate(d.getDate() + daysOffset);
+      return d.toISOString().split('T')[0];
+    };
+
+    const formatDuration = (seconds) => {
+      const hrs = Math.floor(seconds / 3600);
+      const mins = Math.floor((seconds % 3600) / 60);
+      const secs = seconds % 60;
+      if (hrs > 0) {
+        return `${String(hrs).padStart(2, '0')}:${String(mins).padStart(2, '0')}:${String(secs).padStart(2, '0')}`;
+      }
+      return `${String(mins).padStart(2, '0')}:${String(secs).padStart(2, '0')}`;
+    };
+
+    // Calcula Zonas de FC (Z1..Z5), Carga de Entrenamiento (TRIMP ajustado) y Calorías estimadas
+    const calculateWorkoutMetrics = ({ durationMin, avgHr, maxHr, intensity, sportId = 'gym', userMaxHr = 188 }) => {
+      const hr = Number(avgHr) || 120;
+      const peak = Number(maxHr) || hr + 20;
+      const mins = Number(durationMin) || 30;
+      const ratio = hr / userMaxHr;
+
+      let zone = 'Z2 · Base Aeróbica';
+      let zoneColor = 'bg-emerald-100 text-emerald-800 border-emerald-200';
+      if (ratio < 0.6) {
+        zone = 'Z1 · Recuperación';
+        zoneColor = 'bg-slate-100 text-slate-700 border-slate-200';
+      } else if (ratio < 0.7) {
+        zone = 'Z2 · Base Aeróbica';
+        zoneColor = 'bg-emerald-100 text-emerald-800 border-emerald-200';
+      } else if (ratio < 0.8) {
+        zone = 'Z3 · Tempo Aeróbico';
+        zoneColor = 'bg-sky-100 text-sky-800 border-sky-200';
+      } else if (ratio < 0.9) {
+        zone = 'Z4 · Umbral Anaeróbico';
+        zoneColor = 'bg-amber-100 text-amber-800 border-amber-200';
+      } else {
+        zone = 'Z5 · Esfuerzo Máximo';
+        zoneColor = 'bg-rose-100 text-rose-800 border-rose-200';
+      }
+
+      const lvl = INTENSITY_LEVELS.find((l) => l.id === intensity) || INTENSITY_LEVELS[1];
+      const loadScore = Math.round(mins * lvl.factor * (hr / 115));
+      const sportMetBase = {
+        basketball: 8.2,
+        swim: 7.4,
+        gym: 5.6,
+        walk: 4.1
+      }[sportId] || 5.5;
+      const hrMultiplier = Math.max(0.85, Math.min(1.45, hr / 122));
+      const estimatedKcal = Math.round(mins * sportMetBase * hrMultiplier);
+
+      return { zone, zoneColor, loadScore, estimatedKcal, peak };
+    };
+
+    // Analiza la curva/picos de frecuencia cardíaca del día y sugiere qué deporte se realizó
+    const detectActivityFromHeartRate = ({ restingHr = 60, peakHr = 0, avgDayHr = 0, userMaxHr = 188 }) => {
+      const rest = Number(restingHr) || 60;
+      const peak = Number(peakHr) || 0;
+      const avg = Number(avgDayHr) || 0;
+
+      if (!peak || peak < rest + 32) {
+        return {
+          detected: false,
+          reason: 'No se aprecia un pico cardíaco significativo respecto a tu pulso basal.'
+        };
+      }
+
+      const peakRatio = peak / userMaxHr;
+      const hrReserveUsed = (peak - rest) / Math.max(40, userMaxHr - rest);
+
+      // Heurística según reserva cardíaca y patrón típico de tus 4 deportes
+      let suggestedSportId = 'walk';
+      let estimatedDuration = 40;
+      let suggestedIntensity = 'low';
+      let confidence = 'Media';
+      let explanation = '';
+
+      if (peakRatio >= 0.86 || peak >= 165) {
+        suggestedSportId = 'basketball';
+        estimatedDuration = 55;
+        suggestedIntensity = 'high';
+        confidence = 'Alta';
+        explanation = `Pico elevado (${peak} bpm, ${Math.round(peakRatio * 100)}% FC máx) compatible con sprints e intervalos de Baloncesto.`;
+      } else if (peakRatio >= 0.76 || (peak >= 148 && avg >= rest + 14)) {
+        suggestedSportId = 'swim';
+        estimatedDuration = 45;
+        suggestedIntensity = 'moderate';
+        confidence = 'Alta';
+        explanation = `Esfuerzo aeróbico sostenido (${peak} bpm máx) característico de Natación continua o sesión cardiovascular.`;
+      } else if (hrReserveUsed >= 0.52 || peak >= 134) {
+        suggestedSportId = 'gym';
+        estimatedDuration = 50;
+        suggestedIntensity = 'moderate';
+        confidence = 'Media-Alta';
+        explanation = `Elevación moderada sobre tu basal (${peak} bpm vs ${rest} bpm reposo) típica de series de Gimnasio de fuerza.`;
+      } else {
+        suggestedSportId = 'walk';
+        estimatedDuration = 45;
+        suggestedIntensity = 'low';
+        confidence = 'Alta';
+        explanation = `Pulso en Zona 2 (${peak} bpm máx) compatible con caminata a ritmo vivo.`;
+      }
+
+      const estimatedAvgHr = avg > rest + 15 ? avg : Math.round(rest + (peak - rest) * 0.68);
+      const sport = SPORTS.find((s) => s.id === suggestedSportId) || SPORTS[0];
+
+      return {
+        detected: true,
+        sport,
+        suggestedSportId,
+        estimatedDuration,
+        suggestedIntensity,
+        estimatedAvgHr,
+        peakHr: peak,
+        confidence,
+        explanation
+      };
+    };
+
+    // Datos iniciales de ejemplo (simulando histórico base importado de QWatch Pro)
+    const INITIAL_WORKOUTS = [
+      {
+        id: 'w-1',
+        date: getRelativeDate(-6),
+        startTime: '18:30',
+        sportId: 'basketball',
+        durationMin: 65,
+        intensity: 'high',
+        avgHr: 156,
+        maxHr: 184,
+        gymBlocks: [],
+        detail: 'Partido 5x5 cancha completa',
+        source: 'QWatch Pro (Importado)',
+        notes: 'Ritmo muy alto, buena recuperación tras hidratar.'
+      },
+      {
+        id: 'w-2',
+        date: getRelativeDate(-5),
+        startTime: '09:15',
+        sportId: 'walk',
+        durationMin: 45,
+        intensity: 'low',
+        avgHr: 102,
+        maxHr: 118,
+        gymBlocks: [],
+        detail: '4.8 km ritmo constante',
+        source: 'QWatch Pro (Importado)',
+        notes: 'Paseo de descarga tras el baloncesto.'
+      },
+      {
+        id: 'w-3',
+        date: getRelativeDate(-4),
+        startTime: '17:45',
+        sportId: 'gym',
+        durationMin: 50,
+        intensity: 'moderate',
+        avgHr: 121,
+        maxHr: 148,
+        gymBlocks: ['legs', 'core'],
+        detail: 'Sentadilla, peso muerto rumano y planchas',
+        source: 'QWatch Pro (Importado)',
+        notes: 'Descansos de 90s entre series.'
+      },
+      {
+        id: 'w-4',
+        date: getRelativeDate(-2),
+        startTime: '19:00',
+        sportId: 'swim',
+        durationMin: 40,
+        intensity: 'moderate',
+        avgHr: 136,
+        maxHr: 159,
+        gymBlocks: [],
+        detail: '1400m crol y espalda',
+        source: 'QWatch Pro (Importado)',
+        notes: 'Brazada fluida, pulsaciones muy estables.'
+      },
+      {
+        id: 'w-5',
+        date: getRelativeDate(-1),
+        startTime: '18:00',
+        sportId: 'gym',
+        durationMin: 55,
+        intensity: 'moderate',
+        avgHr: 119,
+        maxHr: 145,
+        gymBlocks: ['upper', 'core'],
+        detail: 'Press banca, remo con mancuerna y core',
+        source: 'Pulsera · Botón Rápido',
+        notes: 'Sensación de fuerza y energía estable.'
+      }
+    ];
+
+    // --- COMPONENTE PRINCIPAL ---
+    function App() {
+      const todayStr = useMemo(() => getRelativeDate(0), []);
+
+      // Histórico de entrenamientos
+      const [workouts, setWorkouts] = useState(() => {
+        const saved = localStorage.getItem('pulseband_workouts_v1');
+        return saved ? JSON.parse(saved) : INITIAL_WORKOUTS;
+      });
+
+      // FC Máxima del usuario para calcular Zonas Z1-Z5 con precisión
+      const [userMaxHr, setUserMaxHr] = useState(() => {
+        return Number(localStorage.getItem('pulseband_max_hr')) || 188;
+      });
+
+      // Perfil fisiológico para calcular Metabolismo Basal (TMB) + NEAT diario
+      const [userProfile, setUserProfile] = useState(() => {
+        const saved = localStorage.getItem('pulseband_user_profile');
+        return saved
+          ? JSON.parse(saved)
+          : { weightKg: 74, heightCm: 176, age: 34, sex: 'male', avgDailySteps: 7500 };
+      });
+      const [showProfileModal, setShowProfileModal] = useState(false);
+      const [dailyStepsByDate, setDailyStepsByDate] = useState(() => {
+        const saved = localStorage.getItem('pulseband_daily_steps');
+        return saved ? JSON.parse(saved) : {};
+      });
+
+      // Métricas biométricas de QWatch Pro por fecha (Pulso basal, VFC, Sueño, Estrés, Energía)
+      const [biometricsByDate, setBiometricsByDate] = useState(() => {
+        const saved = localStorage.getItem('pulseband_daily_biometrics');
+        return saved
+          ? JSON.parse(saved)
+          : {
+              [todayStr]: {
+                restingHr: 59,
+                peakHr: 154,
+                hrvMs: 37,
+                sleepHours: 8.15,
+                stressScore: 46,
+                energyScore: 35
+              }
+            };
+      });
+
+      // Estado del Marcador Rápido (Simula el botón físico Inicio / Fin de la pulsera)
+      const [activeSession, setActiveSession] = useState(() => {
+        const saved = localStorage.getItem('pulseband_active_session');
+        return saved ? JSON.parse(saved) : null;
+      });
+
+      const [elapsedSec, setElapsedSec] = useState(0);
+      const [pendingSessionToClassify, setPendingSessionToClassify] = useState(null);
+
+      // Navegación: 'calendar' | 'recorder' | 'history' | 'import' | 'guide'
+      const [activeTab, setActiveTab] = useState('calendar');
+      const [calendarView, setCalendarView] = useState('month'); // 'week' | 'month' | 'year'
+      const [calendarCursor, setCalendarCursor] = useState(() => new Date());
+      const [selectedCalendarDate, setSelectedCalendarDate] = useState(() => getRelativeDate(0));
+      const [sportFilter, setSportFilter] = useState('all');
+      const [toastMsg, setToastMsg] = useState(null);
+      const [showManualForm, setShowManualForm] = useState(false);
+
+      // Formulario para clasificar sesión recién detenida o añadir manual
+      const [sessionForm, setSessionForm] = useState({
+        date: todayStr,
+        startTime: '18:00',
+        sportId: 'gym',
+        durationMin: 45,
+        intensity: 'moderate',
+        avgHr: 120,
+        maxHr: 148,
+        gymBlocks: ['legs', 'core'],
+        detail: '',
+        notes: ''
+      });
+
+      // Estado para importación de histórico desde QWatch Pro / Salud Apple / Google Fit
+      const [importPreview, setImportPreview] = useState([]);
+      const [pasteRawText, setPasteRawText] = useState('');
+      const [isSyncingHealth, setIsSyncingHealth] = useState(false);
+      const [lastHealthSync, setLastHealthSync] = useState(() => localStorage.getItem('pulseband_last_health_sync') || '');
+
+      useEffect(() => {
+        localStorage.setItem('pulseband_workouts_v1', JSON.stringify(workouts));
+      }, [workouts]);
+
+      useEffect(() => {
+        localStorage.setItem('pulseband_max_hr', String(userMaxHr));
+      }, [userMaxHr]);
+
+      useEffect(() => {
+        localStorage.setItem('pulseband_user_profile', JSON.stringify(userProfile));
+      }, [userProfile]);
+
+      useEffect(() => {
+        localStorage.setItem('pulseband_daily_steps', JSON.stringify(dailyStepsByDate));
+      }, [dailyStepsByDate]);
+
+      useEffect(() => {
+        localStorage.setItem('pulseband_daily_biometrics', JSON.stringify(biometricsByDate));
+      }, [biometricsByDate]);
+
+      // --- PUENTE DE AUTO-SINCRONIZACIÓN CON HEALTH CONNECT / APPLE HEALTH (CAPACITOR NATIVO) ---
+      const syncFromHealthBridge = async (silent = false) => {
+        const cap = window.Capacitor;
+        const healthPlugin = cap?.Plugins?.Health || cap?.Plugins?.CapacitorHealth;
+
+        if (!healthPlugin) {
+          if (!silent) {
+            triggerToast(
+              'Modo Web/PWA activo: para auto-sincronizar QWatch Pro en segundo plano, compila este archivo como APK con Capacitor + Health Connect.'
+            );
+          }
+          return;
+        }
+
+        setIsSyncingHealth(true);
+        try {
+          if (healthPlugin.requestAuthorization) {
+            await healthPlugin.requestAuthorization({
+              read: ['steps', 'heartRate', 'restingHeartRate', 'sleep', 'hrv', 'workouts'],
+              write: []
+            });
+          }
+
+          const startOfDay = new Date(`${todayStr}T00:00:00`).toISOString();
+          const endOfDay = new Date().toISOString();
+
+          // 1. Lectura de pasos del día
+          if (healthPlugin.queryAggregated || healthPlugin.readSamples) {
+            const stepsRes = healthPlugin.queryAggregated
+              ? await healthPlugin.queryAggregated({ dataType: 'steps', startDate: startOfDay, endDate: endOfDay, bucket: 'day' })
+              : await healthPlugin.readSamples({ dataType: 'steps', startDate: startOfDay, endDate: endOfDay });
+
+            const totalSteps = Array.isArray(stepsRes?.samples)
+              ? stepsRes.samples.reduce((acc, s) => acc + (Number(s.value) || 0), 0)
+              : Number(stepsRes?.value || 0);
+
+            if (totalSteps > 0) {
+              setDailyStepsByDate((prev) => ({ ...prev, [todayStr]: Math.round(totalSteps) }));
+            }
+          }
+
+          // 2. Lectura de frecuencia cardíaca (Basal y Pico del día)
+          if (healthPlugin.readSamples) {
+            const hrRes = await healthPlugin.readSamples({ dataType: 'heartRate', startDate: startOfDay, endDate: endOfDay });
+            const hrValues = (hrRes?.samples || []).map((s) => Number(s.value)).filter((v) => v > 35 && v < 225);
+            if (hrValues.length > 0) {
+              const peakHr = Math.max(...hrValues);
+              const minHr = Math.min(...hrValues);
+              updateDayBiometric(todayStr, 'peakHr', peakHr);
+              updateDayBiometric(todayStr, 'restingHr', minHr);
+            }
+
+            // 3. Lectura de Sueño y VFC (HRV)
+            const sleepRes = await healthPlugin.readSamples({ dataType: 'sleep', startDate: startOfDay, endDate: endOfDay }).catch(() => null);
+            if (sleepRes?.samples?.length) {
+              const totalSleepHours = sleepRes.samples.reduce((acc, s) => {
+                const durMs = new Date(s.endDate) - new Date(s.startDate);
+                return acc + (durMs > 0 ? durMs / 3600000 : Number(s.value) || 0);
+              }, 0);
+              if (totalSleepHours > 0) {
+                updateDayBiometric(todayStr, 'sleepHours', Number(totalSleepHours.toFixed(2)));
+              }
+            }
+
+            const hrvRes = await healthPlugin.readSamples({ dataType: 'hrv', startDate: startOfDay, endDate: endOfDay }).catch(() => null);
+            if (hrvRes?.samples?.length) {
+              const lastHrv = Number(hrvRes.samples[hrvRes.samples.length - 1].value);
+              if (lastHrv > 0) updateDayBiometric(todayStr, 'hrvMs', Math.round(lastHrv));
+            }
+          }
+
+          const syncTime = new Date().toLocaleTimeString('es-ES', { hour: '2-digit', minute: '2-digit' });
+          setLastHealthSync(syncTime);
+          localStorage.setItem('pulseband_last_health_sync', syncTime);
+          if (!silent) triggerToast(`Sincronizado con Health Connect (${syncTime}).`);
+        } catch (err) {
+          if (!silent) triggerToast('No se pudo leer Health Connect. Verifica los permisos de QWatch Pro.');
+        } finally {
+          setIsSyncingHealth(false);
+        }
+      };
+
+      // Ejecutar auto-sincronización al abrir la app si está empaquetada como APK nativo
+      useEffect(() => {
+        if (window.Capacitor) {
+          syncFromHealthBridge(true);
+        }
+      }, []);
+
+      useEffect(() => {
+        if (!activeSession) {
+          setElapsedSec(0);
+          return;
+        }
+        const tick = () => {
+          setElapsedSec(Math.max(0, Math.floor((Date.now() - activeSession.startedAt) / 1000)));
+        };
+        tick();
+        const interval = setInterval(tick, 1000);
+        return () => clearInterval(interval);
+      }, [activeSession]);
+
+      const triggerToast = (msg) => {
+        setToastMsg(msg);
+        setTimeout(() => setToastMsg(null), 3500);
+      };
+
+      // PULSACIÓN 1: INICIAR ENTRENAMIENTO (Sin elegir deporte antes)
+      const handleStartBandButton = () => {
+        const now = Date.now();
+        const timeStr = new Date(now).toLocaleTimeString('es-ES', {
+          hour: '2-digit',
+          minute: '2-digit'
+        });
+        setActiveSession({
+          startedAt: now,
+          startTime: timeStr,
+          date: todayStr
+        });
+        triggerToast(`Inicio marcado a las ${timeStr}. Entrena libremente.`);
+      };
+
+      // PULSACIÓN 2: FINALIZAR ENTRENAMIENTO -> Abre clasificación rápida
+      const handleStopBandButton = () => {
+        if (!activeSession) return;
+        const durationMinutes = Math.max(1, Math.round((Date.now() - activeSession.startedAt) / 60000));
+        const defaultSport = SPORTS[0];
+        setPendingSessionToClassify({
+          date: activeSession.date,
+          startTime: activeSession.startTime,
+          durationMin: durationMinutes
+        });
+        setSessionForm({
+          date: activeSession.date,
+          startTime: activeSession.startTime,
+          sportId: 'gym',
+          durationMin: durationMinutes,
+          intensity: 'moderate',
+          avgHr: defaultSport.defaultAvgHr,
+          maxHr: defaultSport.defaultMaxHr,
+          gymBlocks: ['upper', 'core'],
+          detail: '',
+          notes: ''
+        });
+        setActiveSession(null);
+      };
+
+      // Cambiar deporte en el formulario actualiza FC orientativa
+      const handleSelectSportInForm = (sportId) => {
+        const found = SPORTS.find((s) => s.id === sportId) || SPORTS[0];
+        setSessionForm((prev) => ({
+          ...prev,
+          sportId,
+          avgHr: found.defaultAvgHr,
+          maxHr: found.defaultMaxHr,
+          intensity: sportId === 'basketball' ? 'high' : sportId === 'walk' ? 'low' : 'moderate'
+        }));
+      };
+
+      const toggleGymBlock = (blockId) => {
+        setSessionForm((prev) => ({
+          ...prev,
+          gymBlocks: prev.gymBlocks.includes(blockId)
+            ? prev.gymBlocks.filter((b) => b !== blockId)
+            : [...prev.gymBlocks, blockId]
+        }));
+      };
+
+      // Guardar sesión clasificada o manual
+      const handleSaveWorkout = (e) => {
+        e.preventDefault();
+        const newEntry = {
+          id: `w-${Date.now()}`,
+          date: sessionForm.date,
+          startTime: sessionForm.startTime,
+          sportId: sessionForm.sportId,
+          durationMin: Number(sessionForm.durationMin) || 30,
+          intensity: sessionForm.intensity,
+          avgHr: Number(sessionForm.avgHr) || 120,
+          maxHr: Number(sessionForm.maxHr) || 150,
+          gymBlocks: sessionForm.sportId === 'gym' ? sessionForm.gymBlocks : [],
+          detail: sessionForm.detail.trim(),
+          source: pendingSessionToClassify ? 'Pulsera · Botón Rápido' : 'Registro Manual',
+          notes: sessionForm.notes.trim()
+        };
+
+        setWorkouts((prev) => [newEntry, ...prev].sort((a, b) => b.date.localeCompare(a.date)));
+        setPendingSessionToClassify(null);
+        setShowManualForm(false);
+        triggerToast('Entrenamiento guardado y analizado.');
+      };
+
+      // --- PARSER INTELIGENTE PARA IMPORTAR HISTÓRICO DE QWATCH PRO (XML / CSV / JSON) ---
+      const mapExternalActivityToSport = (rawName = '') => {
+        const lower = rawName.toLowerCase();
+        if (lower.includes('swim') || lower.includes('natac') || lower.includes('pool')) return 'swim';
+        if (lower.includes('basket') || lower.includes('balonc')) return 'basketball';
+        if (lower.includes('walk') || lower.includes('andar') || lower.includes('camin')) return 'walk';
+        return 'gym';
+      };
+
+      const handleFileImportQWatch = (event) => {
+        const file = event.target.files?.[0];
+        if (!file) return;
+        const reader = new FileReader();
+        reader.onload = (e) => {
+          const content = String(e.target.result || '');
+          const extracted = [];
+
+          try {
+            if (file.name.endsWith('.json')) {
+              const parsed = JSON.parse(content);
+              const list = Array.isArray(parsed) ? parsed : parsed.workouts || parsed.data || [];
+              list.forEach((item, idx) => {
+                extracted.push({
+                  id: `imp-${Date.now()}-${idx}`,
+                  date: (item.date || item.startDate || todayStr).slice(0, 10),
+                  startTime: item.startTime || '18:00',
+                  sportId: mapExternalActivityToSport(item.type || item.sport || item.name),
+                  durationMin: Math.round(Number(item.durationMin || item.duration || 40)),
+                  intensity: item.intensity || 'moderate',
+                  avgHr: Math.round(Number(item.avgHr || item.heartRate || 125)),
+                  maxHr: Math.round(Number(item.maxHr || 155)),
+                  gymBlocks: ['upper', 'core'],
+                  detail: item.detail || item.name || 'Sesión importada',
+                  source: 'QWatch Pro (Importado)',
+                  notes: ''
+                });
+              });
+            } else if (file.name.endsWith('.xml')) {
+              // Soporte para export.xml de Salud de Apple sincronizado con QWatch Pro
+              const parser = new DOMParser();
+              const xmlDoc = parser.parseFromString(content, 'text/xml');
+              const workoutNodes = Array.from(xmlDoc.getElementsByTagName('Workout')).slice(-40);
+              workoutNodes.forEach((node, idx) => {
+                const activityType = node.getAttribute('workoutActivityType') || '';
+                const duration = Math.round(parseFloat(node.getAttribute('duration') || '40'));
+                const startDate = (node.getAttribute('startDate') || todayStr).slice(0, 10);
+                const startTime = (node.getAttribute('startDate') || '').slice(11, 16) || '18:00';
+                const sportId = mapExternalActivityToSport(activityType);
+                const sportMeta = SPORTS.find((s) => s.id === sportId) || SPORTS[0];
+                extracted.push({
+                  id: `imp-xml-${Date.now()}-${idx}`,
+                  date: startDate,
+                  startTime,
+                  sportId,
+                  durationMin: duration || 35,
+                  intensity: sportId === 'basketball' ? 'high' : sportId === 'walk' ? 'low' : 'moderate',
+                  avgHr: sportMeta.defaultAvgHr,
+                  maxHr: sportMeta.defaultMaxHr,
+                  gymBlocks: sportId === 'gym' ? ['legs', 'upper'] : [],
+                  detail: activityType.replace('HKWorkoutActivityType', '') || sportMeta.name,
+                  source: 'QWatch Pro → Apple Salud',
+                  notes: ''
+                });
+              });
+            } else {
+              // CSV (Google Fit / Health Connect / Excel)
+              const lines = content.split(/\r?\n/).filter((l) => l.trim());
+              lines.slice(1).forEach((line, idx) => {
+                const cols = line.split(/[,;]/).map((c) => c.replace(/"/g, '').trim());
+                if (cols.length >= 2) {
+                  const dateCandidate = cols.find((c) => /\d{4}-\d{2}-\d{2}/.test(c)) || todayStr;
+                  const sportCandidate = cols.find((c) => /[a-zA-Záéíóú]{3,}/.test(c)) || 'Gimnasio';
+                  const nums = cols.map((c) => Number(c)).filter((n) => !isNaN(n) && n > 0);
+                  const durationMin = nums.find((n) => n >= 10 && n <= 180) || 40;
+                  const avgHr = nums.find((n) => n >= 85 && n <= 195 && n !== durationMin) || 125;
+                  const sportId = mapExternalActivityToSport(sportCandidate);
+                  extracted.push({
+                    id: `imp-csv-${Date.now()}-${idx}`,
+                    date: dateCandidate.slice(0, 10),
+                    startTime: '18:00',
+                    sportId,
+                    durationMin,
+                    intensity: avgHr > 145 ? 'high' : avgHr < 112 ? 'low' : 'moderate',
+                    avgHr,
+                    maxHr: Math.min(195, avgHr + 24),
+                    gymBlocks: sportId === 'gym' ? ['upper', 'core'] : [],
+                    detail: sportCandidate,
+                    source: 'QWatch Pro → CSV',
+                    notes: ''
+                  });
+                }
+              });
+            }
+
+            if (extracted.length === 0) {
+              triggerToast('No se detectaron sesiones válidas en el archivo. Prueba el pegado rápido.');
+            } else {
+              setImportPreview(extracted);
+              triggerToast(`${extracted.length} sesión(es) detectadas listas para revisar e importar.`);
+            }
+          } catch (err) {
+            triggerToast('Error leyendo el archivo. Comprueba que sea CSV, XML o JSON.');
+          }
+        };
+        reader.readAsText(file);
+        event.target.value = '';
+      };
+
+      // Pegado rápido desde texto (ej. "2026-12-01, Baloncesto, 60 min, 154 bpm")
+      const handleParseQuickText = () => {
+        if (!pasteRawText.trim()) return;
+        const lines = pasteRawText.split(/\r?\n/).filter((l) => l.trim());
+        const parsed = lines.map((line, idx) => {
+          const dateMatch = line.match(/\d{4}-\d{2}-\d{2}/);
+          const minMatch = line.match(/(\d{1,3})\s*(min|m\b)/i);
+          const hrMatch = line.match(/(\d{2,3})\s*(bpm|ppm|fc)/i);
+          const sportId = mapExternalActivityToSport(line);
+          const sportMeta = SPORTS.find((s) => s.id === sportId) || SPORTS[0];
+          const avgHr = hrMatch ? Number(hrMatch[1]) : sportMeta.defaultAvgHr;
+          return {
+            id: `paste-${Date.now()}-${idx}`,
+            date: dateMatch ? dateMatch[0] : todayStr,
+            startTime: '18:00',
+            sportId,
+            durationMin: minMatch ? Number(minMatch[1]) : 45,
+            intensity: avgHr > 145 ? 'high' : avgHr < 112 ? 'low' : 'moderate',
+            avgHr,
+            maxHr: Math.min(195, avgHr + 22),
+            gymBlocks: sportId === 'gym' ? ['legs', 'upper', 'core'] : [],
+            detail: line.slice(0, 45),
+            source: 'QWatch Pro (Pegado rápido)',
+            notes: ''
+          };
+        });
+        setImportPreview(parsed);
+        setPasteRawText('');
+        triggerToast(`${parsed.length} sesión(es) preparadas para importar.`);
+      };
+
+      const handleConfirmImport = () => {
+        if (importPreview.length === 0) return;
+        setWorkouts((prev) => [...importPreview, ...prev].sort((a, b) => b.date.localeCompare(a.date)));
+        triggerToast(`¡${importPreview.length} entrenamientos añadidos a tu base histórica!`);
+        setImportPreview([]);
+        setActiveTab('history');
+      };
+
+      const handleExportData = () => {
+        const blob = new Blob([JSON.stringify({ app: 'PulseBand Sport', workouts }, null, 2)], {
+          type: 'application/json'
+        });
+        const url = URL.createObjectURL(blob);
+        const a = document.createElement('a');
+        a.href = url;
+        a.download = `pulseband-historico-${todayStr}.json`;
+        document.body.appendChild(a);
+        a.click();
+        document.body.removeChild(a);
+        URL.revokeObjectURL(url);
+        triggerToast('Histórico exportado en JSON.');
+      };
+
+      // Analítica agregada de sesiones
+      const analytics = useMemo(() => {
+        const enriched = workouts.map((w) => ({
+          ...w,
+          sport: SPORTS.find((s) => s.id === w.sportId) || SPORTS[0],
+          metrics: calculateWorkoutMetrics({
+            durationMin: w.durationMin,
+            avgHr: w.avgHr,
+            maxHr: w.maxHr,
+            intensity: w.intensity,
+            sportId: w.sportId,
+            userMaxHr
+          })
+        }));
+
+        const totalMinutes = enriched.reduce((acc, w) => acc + w.durationMin, 0);
+        const totalLoad = enriched.reduce((acc, w) => acc + w.metrics.loadScore, 0);
+        const totalKcal = enriched.reduce((acc, w) => acc + w.metrics.estimatedKcal, 0);
+        const avgHrAll = enriched.length
+          ? Math.round(enriched.reduce((acc, w) => acc + w.avgHr, 0) / enriched.length)
+          : 0;
+
+        // Distribución por los 4 deportes
+        const bySport = SPORTS.map((sp) => {
+          const list = enriched.filter((w) => w.sportId === sp.id);
+          const mins = list.reduce((a, b) => a + b.durationMin, 0);
+          const load = list.reduce((a, b) => a + b.metrics.loadScore, 0);
+          return {
+            ...sp,
+            count: list.length,
+            minutes: mins,
+            load,
+            pctMinutes: totalMinutes ? Math.round((mins / totalMinutes) * 100) : 0
+          };
+        });
+
+        // Conteo de bloques de gimnasio
+        const gymSessions = enriched.filter((w) => w.sportId === 'gym');
+        const gymBlockCounts = GYM_BLOCKS.map((b) => ({
+          ...b,
+          count: gymSessions.filter((s) => s.gymBlocks?.includes(b.id)).length
+        }));
+
+        return { enriched, totalMinutes, totalLoad, totalKcal, avgHrAll, bySport, gymBlockCounts };
+      }, [workouts, userMaxHr]);
+
+      // Cálculo de Metabolismo Basal (Mifflin-St Jeor) + NEAT diario (descanso + pasos)
+      const baseDailyMetabolism = useMemo(() => {
+        const w = Number(userProfile.weightKg) || 70;
+        const h = Number(userProfile.heightCm) || 175;
+        const a = Number(userProfile.age) || 35;
+        const bmr =
+          userProfile.sex === 'female'
+            ? Math.round(10 * w + 6.25 * h - 5 * a - 161)
+            : Math.round(10 * w + 6.25 * h - 5 * a + 5);
+        return bmr;
+      }, [userProfile]);
+
+      const getDailyKcalBreakdown = (isoDate) => {
+        const dayWorkouts = workoutsByDate[isoDate] || [];
+        const activeKcal = dayWorkouts.reduce((acc, w) => acc + w.metrics.estimatedKcal, 0);
+        const steps =
+          dailyStepsByDate[isoDate] !== undefined
+            ? Number(dailyStepsByDate[isoDate])
+            : Number(userProfile.avgDailySteps) || 7000;
+        const bio = biometricsByDate[isoDate] || {
+          restingHr: 60,
+          peakHr: 0,
+          hrvMs: 40,
+          sleepHours: 7.5,
+          stressScore: 45,
+          energyScore: 60
+        };
+
+        // Ajuste sutil del gasto diario según estrés y pulso basal de QWatch Pro
+        const stressMultiplier = bio.stressScore > 65 ? 1.04 : 1.0;
+        const neatKcal = Math.round((steps * 0.04 + baseDailyMetabolism * 0.12) * stressMultiplier);
+        const restingAndNeatKcal = baseDailyMetabolism + neatKcal;
+
+        // Índice de Recuperación y Estado Físico (0-100) combinando VFC, Sueño, Estrés y Energía QWatch
+        const sleepScore = Math.min(100, Math.round(((Number(bio.sleepHours) || 7) / 8) * 100));
+        const hrvScore = Math.min(100, Math.max(20, Math.round(((Number(bio.hrvMs) || 35) / 55) * 100)));
+        const calmScore = Math.min(100, Math.max(15, 100 - (Number(bio.stressScore) || 45)));
+        const readinessScore = Math.round(
+          hrvScore * 0.35 + sleepScore * 0.30 + calmScore * 0.20 + (Number(bio.energyScore) || 50) * 0.15
+        );
+
+        let readinessAdvice = 'Estado equilibrado: ideal para Fuerza en gimnasio o Natación.';
+        if (readinessScore >= 72) {
+          readinessAdvice = 'Recuperación óptima: día excelente para Baloncesto intenso o Fuerza pesada.';
+        } else if (readinessScore < 48) {
+          readinessAdvice = 'Batería/VFC baja: prioriza Andar en Zona 2 o descanso activo.';
+        }
+
+        return {
+          bmr: baseDailyMetabolism,
+          neatKcal,
+          restingAndNeatKcal,
+          activeKcal,
+          steps,
+          bio,
+          readinessScore,
+          readinessAdvice,
+          totalDayKcal: restingAndNeatKcal + activeKcal
+        };
+      };
+
+      const updateDayBiometric = (isoDate, field, value) => {
+        setBiometricsByDate((prev) => {
+          const current = prev[isoDate] || {
+            restingHr: 59,
+            peakHr: 0,
+            hrvMs: 37,
+            sleepHours: 8.0,
+            stressScore: 46,
+            energyScore: 50
+          };
+          return {
+            ...prev,
+            [isoDate]: { ...current, [field]: Number(value) }
+          };
+        });
+      };
+
+      const handleAcceptHrSuggestion = (isoDate, suggestion) => {
+        const newEntry = {
+          id: `w-hr-${Date.now()}`,
+          date: isoDate,
+          startTime: '18:30',
+          sportId: suggestion.suggestedSportId,
+          durationMin: suggestion.estimatedDuration,
+          intensity: suggestion.suggestedIntensity,
+          avgHr: suggestion.estimatedAvgHr,
+          maxHr: suggestion.peakHr,
+          gymBlocks: suggestion.suggestedSportId === 'gym' ? ['upper', 'core'] : [],
+          detail: 'Detectado por pico cardíaco QWatch Pro',
+          source: 'Detección Auto FC',
+          notes: suggestion.explanation
+        };
+        setWorkouts((prev) => [newEntry, ...prev].sort((a, b) => b.date.localeCompare(a.date)));
+        triggerToast(`¡Sesión de ${suggestion.sport.shortName} añadida desde tus pulsaciones!`);
+      };
+
+      const filteredWorkouts = useMemo(() => {
+        if (sportFilter === 'all') return analytics.enriched;
+        return analytics.enriched.filter((w) => w.sportId === sportFilter);
+      }, [analytics.enriched, sportFilter]);
+
+      // --- DATOS Y NAVEGACIÓN DEL CALENDARIO (SEMANA / MES / AÑO) ---
+      const workoutsByDate = useMemo(() => {
+        const map = {};
+        analytics.enriched.forEach((w) => {
+          if (!map[w.date]) map[w.date] = [];
+          map[w.date].push(w);
+        });
+        return map;
+      }, [analytics.enriched]);
+
+      const toLocalIsoDate = (dateObj) => {
+        const y = dateObj.getFullYear();
+        const m = String(dateObj.getMonth() + 1).padStart(2, '0');
+        const d = String(dateObj.getDate()).padStart(2, '0');
+        return `${y}-${m}-${d}`;
+      };
+
+      const navigateCalendar = (direction) => {
+        const next = new Date(calendarCursor);
+        if (calendarView === 'week') {
+          next.setDate(next.getDate() + direction * 7);
+        } else if (calendarView === 'month') {
+          next.setMonth(next.getMonth() + direction);
+        } else {
+          next.setFullYear(next.getFullYear() + direction);
+        }
+        setCalendarCursor(next);
+      };
+
+      const calendarData = useMemo(() => {
+        const year = calendarCursor.getFullYear();
+        const month = calendarCursor.getMonth();
+        const monthNames = [
+          'Enero', 'Febrero', 'Marzo', 'Abril', 'Mayo', 'Junio',
+          'Julio', 'Agosto', 'Septiembre', 'Octubre', 'Noviembre', 'Diciembre'
+        ];
+
+        // Días de la semana actual (Lunes a Domingo)
+        const base = new Date(calendarCursor);
+        const dayOfWeek = (base.getDay() + 6) % 7; // Lunes = 0
+        const monday = new Date(base);
+        monday.setDate(base.getDate() - dayOfWeek);
+        const weekDays = Array.from({ length: 7 }, (_, i) => {
+          const d = new Date(monday);
+          d.setDate(monday.getDate() + i);
+          const iso = toLocalIsoDate(d);
+          return { dateObj: d, iso, dayNum: d.getDate(), items: workoutsByDate[iso] || [] };
+        });
+
+        // Cuadrícula del mes (con huecos iniciales desde Lunes)
+        const firstDayOfMonth = new Date(year, month, 1);
+        const startOffset = (firstDayOfMonth.getDay() + 6) % 7;
+        const daysInMonth = new Date(year, month + 1, 0).getDate();
+        const monthCells = [];
+        for (let i = 0; i < startOffset; i++) monthCells.push(null);
+        for (let day = 1; day <= daysInMonth; day++) {
+          const d = new Date(year, month, day);
+          const iso = toLocalIsoDate(d);
+          monthCells.push({ dateObj: d, iso, dayNum: day, items: workoutsByDate[iso] || [] });
+        }
+
+        // Vista anual: 12 meses del año seleccionado
+        const yearMonths = monthNames.map((mName, mIdx) => {
+          const mPrefix = `${year}-${String(mIdx + 1).padStart(2, '0')}`;
+          const mWorkouts = analytics.enriched.filter((w) => w.date.startsWith(mPrefix));
+          const totalMins = mWorkouts.reduce((acc, w) => acc + w.durationMin, 0);
+          const totalLoad = mWorkouts.reduce((acc, w) => acc + w.metrics.loadScore, 0);
+          const dCount = new Date(year, mIdx + 1, 0).getDate();
+          const daysArr = Array.from({ length: dCount }, (_, dIdx) => {
+            const iso = `${mPrefix}-${String(dIdx + 1).padStart(2, '0')}`;
+            return { iso, items: workoutsByDate[iso] || [] };
+          });
+          return {
+            monthIndex: mIdx,
+            name: mName,
+            workouts: mWorkouts,
+            totalMins,
+            totalLoad,
+            days: daysArr
+          };
+        });
+
+        // Periodo activo para resumen superior
+        let periodWorkouts = [];
+        let periodTitle = '';
+        if (calendarView === 'week') {
+          const weekIsos = new Set(weekDays.map((w) => w.iso));
+          periodWorkouts = analytics.enriched.filter((w) => weekIsos.has(w.date));
+          periodTitle = `Semana del ${weekDays[0].dayNum}/${weekDays[0].dateObj.getMonth() + 1} al ${weekDays[6].dayNum}/${weekDays[6].dateObj.getMonth() + 1}`;
+        } else if (calendarView === 'month') {
+          const mPrefix = `${year}-${String(month + 1).padStart(2, '0')}`;
+          periodWorkouts = analytics.enriched.filter((w) => w.date.startsWith(mPrefix));
+          periodTitle = `${monthNames[month]} ${year}`;
+        } else {
+          const yPrefix = `${year}-`;
+          periodWorkouts = analytics.enriched.filter((w) => w.date.startsWith(yPrefix));
+          periodTitle = `Año ${year}`;
+        }
+
+        const periodMins = periodWorkouts.reduce((acc, w) => acc + w.durationMin, 0);
+        const periodLoad = periodWorkouts.reduce((acc, w) => acc + w.metrics.loadScore, 0);
+        const periodKcal = periodWorkouts.reduce((acc, w) => acc + w.metrics.estimatedKcal, 0);
+        const periodDaysCount = calendarView === 'week' ? 7 : calendarView === 'month' ? daysInMonth : 365;
+        const avgNeatPerDay = Math.round((Number(userProfile.avgDailySteps) || 7000) * 0.04 + baseDailyMetabolism * 0.12);
+        const periodTotalAllKcal = periodKcal + periodDaysCount * (baseDailyMetabolism + avgNeatPerDay);
+
+        return {
+          periodTitle,
+          periodWorkouts,
+          periodMins,
+          periodLoad,
+          periodKcal,
+          periodTotalAllKcal,
+          weekDays,
+          monthCells,
+          yearMonths
+        };
+      }, [calendarCursor, calendarView, workoutsByDate, analytics.enriched, baseDailyMetabolism, userProfile.avgDailySteps]);
+
+      return (
+        <div className="min-h-screen bg-[#F1F5F9] text-[#0F172A] pb-24 md:pb-12">
+          {/* Notificación Toast */}
+          {toastMsg && (
+            <div className="fixed bottom-20 md:bottom-6 right-4 left-4 md:left-auto md:w-96 z-50 bg-[#0F172A] text-white px-4 py-3 rounded-2xl shadow-xl flex items-center gap-3 text-sm border border-slate-700">
+              <Icon name="checkCircle" className="w-5 h-5 text-emerald-400 shrink-0" />
+              <span>{toastMsg}</span>
+            </div>
+          )}
+
+          {/* MODAL PERFIL FISIOLÓGICO (TMB Y PASOS DIARIOS) */}
+          {showProfileModal && (
+            <div className="fixed inset-0 z-50 bg-slate-900/60 backdrop-blur-xs flex items-center justify-center p-4">
+              <div className="bg-white rounded-3xl max-w-md w-full p-6 shadow-2xl border border-slate-200 space-y-4">
+                <div className="flex items-center justify-between">
+                  <div>
+                    <span className="text-[11px] font-bold uppercase tracking-wider text-emerald-600">
+                      Cálculo de Gasto Diario
+                    </span>
+                    <h3 className="text-lg font-bold text-slate-900">Perfil Fisiológico y Descanso</h3>
+                  </div>
+                  <button
+                    onClick={() => setShowProfileModal(false)}
+                    className="p-2 rounded-full hover:bg-slate-100 text-slate-500"
+                  >
+                    <Icon name="x" className="w-5 h-5" />
+                  </button>
+                </div>
+
+                <p className="text-xs text-slate-600 leading-relaxed">
+                  Estos datos permiten calcular tu <strong>Metabolismo Basal en reposo (TMB)</strong> y sumarlo a los pasos diarios y entrenamientos de tu pulsera.
+                </p>
+
+                <div className="grid grid-cols-2 gap-3">
+                  <div>
+                    <label className="block text-[11px] font-semibold text-slate-600 mb-1">Sexo biológico</label>
+                    <select
+                      value={userProfile.sex}
+                      onChange={(e) => setUserProfile({ ...userProfile, sex: e.target.value })}
+                      className="w-full px-3 py-2 rounded-xl border border-slate-300 text-xs font-semibold bg-white"
+                    >
+                      <option value="male">Hombre</option>
+                      <option value="female">Mujer</option>
+                    </select>
+                  </div>
+                  <div>
+                    <label className="block text-[11px] font-semibold text-slate-600 mb-1">Edad (años)</label>
+                    <input
+                      type="number"
+                      min="14"
+                      max="100"
+                      value={userProfile.age}
+                      onChange={(e) => setUserProfile({ ...userProfile, age: Number(e.target.value) })}
+                      className="w-full px-3 py-2 rounded-xl border border-slate-300 text-xs font-bold"
+                    />
+                  </div>
+                  <div>
+                    <label className="block text-[11px] font-semibold text-slate-600 mb-1">Peso (kg)</label>
+                    <input
+                      type="number"
+                      min="35"
+                      max="220"
+                      value={userProfile.weightKg}
+                      onChange={(e) => setUserProfile({ ...userProfile, weightKg: Number(e.target.value) })}
+                      className="w-full px-3 py-2 rounded-xl border border-slate-300 text-xs font-bold"
+                    />
+                  </div>
+                  <div>
+                    <label className="block text-[11px] font-semibold text-slate-600 mb-1">Altura (cm)</label>
+                    <input
+                      type="number"
+                      min="120"
+                      max="230"
+                      value={userProfile.heightCm}
+                      onChange={(e) => setUserProfile({ ...userProfile, heightCm: Number(e.target.value) })}
+                      className="w-full px-3 py-2 rounded-xl border border-slate-300 text-xs font-bold"
+                    />
+                  </div>
+                </div>
+
+                <div>
+                  <label className="block text-[11px] font-semibold text-slate-600 mb-1">
+                    Pasos diarios habituales en QWatch Pro (fuera de entreno)
+                  </label>
+                  <input
+                    type="number"
+                    min="0"
+                    max="40000"
+                    step="500"
+                    value={userProfile.avgDailySteps}
+                    onChange={(e) => setUserProfile({ ...userProfile, avgDailySteps: Number(e.target.value) })}
+                    className="w-full px-3 py-2 rounded-xl border border-slate-300 text-xs font-bold"
+                  />
+                </div>
+
+                <div className="bg-slate-50 border border-slate-200 rounded-2xl p-3.5 text-xs flex items-center justify-between">
+                  <span className="text-slate-600">Metabolismo Basal en reposo (TMB):</span>
+                  <span className="font-extrabold text-slate-900">{baseDailyMetabolism} kcal/día</span>
+                </div>
+
+                <button
+                  onClick={() => {
+                    setShowProfileModal(false);
+                    triggerToast('Perfil metabólico actualizado.');
+                  }}
+                  className="w-full py-3 rounded-2xl bg-slate-900 text-white font-bold text-xs"
+                >
+                  Guardar perfil
+                </button>
+              </div>
+            </div>
+          )}
+
+          {/* MODAL DE CLASIFICACIÓN RÁPIDA AL PULSAR "FIN" EN LA PULSERA */}
+          {(pendingSessionToClassify || showManualForm) && (
+            <div className="fixed inset-0 z-50 bg-slate-900/60 backdrop-blur-xs flex items-end sm:items-center justify-center p-0 sm:p-4">
+              <div className="bg-white rounded-t-3xl sm:rounded-3xl max-w-lg w-full max-h-[92vh] overflow-y-auto p-5 sm:p-6 shadow-2xl border border-slate-200 space-y-5">
+                <div className="flex items-center justify-between">
+                  <div>
+                    <span className="text-[11px] font-bold uppercase tracking-wider text-emerald-600">
+                      {pendingSessionToClassify ? 'Sesión Finalizada · Paso Final' : 'Nuevo Registro'}
+                    </span>
+                    <h3 className="text-lg font-bold text-slate-900">
+                      {pendingSessionToClassify
+                        ? `¿Qué entrenaste durante ${pendingSessionToClassify.durationMin} min?`
+                        : 'Registrar Entrenamiento'}
+                    </h3>
+                  </div>
+                  <button
+                    onClick={() => {
+                      setPendingSessionToClassify(null);
+                      setShowManualForm(false);
+                    }}
+                    className="p-2 rounded-full hover:bg-slate-100 text-slate-500"
+                  >
+                    <Icon name="x" className="w-5 h-5" />
+                  </button>
+                </div>
+
+                <form onSubmit={handleSaveWorkout} className="space-y-4">
+                  {/* Selector de tus 4 deportes */}
+                  <div>
+                    <label className="block text-xs font-bold uppercase tracking-wider text-slate-500 mb-2">
+                      1. Selecciona el deporte
+                    </label>
+                    <div className="grid grid-cols-2 gap-2.5">
+                      {SPORTS.map((sp) => {
+                        const selected = sessionForm.sportId === sp.id;
+                        return (
+                          <button
+                            type="button"
+                            key={sp.id}
+                            onClick={() => handleSelectSportInForm(sp.id)}
+                            className={`p-3 rounded-2xl border text-left transition-all flex items-center gap-2.5 ${
+                              selected
+                                ? sp.activeCard + ' shadow-sm'
+                                : 'bg-slate-50 hover:bg-slate-100 text-slate-800 border-slate-200'
+                            }`}
+                          >
+                            <span className="text-xl">{sp.emoji}</span>
+                            <div>
+                              <div className="font-bold text-xs sm:text-sm leading-tight">{sp.shortName}</div>
+                              <div className={`text-[10px] ${selected ? 'text-white/80' : 'text-slate-500'}`}>
+                                {sp.id === 'gym'
+                                  ? 'Pierna/Tronco/Core'
+                                  : sp.id === 'swim'
+                                  ? 'Piscina'
+                                  : sp.id === 'basketball'
+                                  ? 'Cancha'
+                                  : 'Aeróbico'}
+                              </div>
+                            </div>
+                          </button>
+                        );
+                      })}
+                    </div>
+                  </div>
+
+                  {/* Si es Gimnasio: bloques trabajados */}
+                  {sessionForm.sportId === 'gym' && (
+                    <div className="bg-indigo-50/70 border border-indigo-100 rounded-2xl p-3.5 space-y-2">
+                      <label className="block text-xs font-bold text-indigo-950">
+                        Bloques musculares trabajados hoy:
+                      </label>
+                      <div className="flex flex-wrap gap-2">
+                        {GYM_BLOCKS.map((blk) => {
+                          const active = sessionForm.gymBlocks.includes(blk.id);
+                          return (
+                            <button
+                              type="button"
+                              key={blk.id}
+                              onClick={() => toggleGymBlock(blk.id)}
+                              className={`px-3 py-1.5 rounded-xl text-xs font-semibold border flex items-center gap-1.5 ${
+                                active
+                                  ? 'bg-indigo-600 text-white border-indigo-600'
+                                  : 'bg-white text-slate-700 border-indigo-200'
+                              }`}
+                            >
+                              <span>{blk.emoji}</span>
+                              <span>{blk.label}</span>
+                            </button>
+                          );
+                        })}
+                      </div>
+                    </div>
+                  )}
+
+                  {/* Intensidad percibida */}
+                  <div>
+                    <label className="block text-xs font-bold uppercase tracking-wider text-slate-500 mb-2">
+                      2. Intensidad de la sesión
+                    </label>
+                    <div className="grid grid-cols-3 gap-2">
+                      {INTENSITY_LEVELS.map((lvl) => {
+                        const active = sessionForm.intensity === lvl.id;
+                        return (
+                          <button
+                            type="button"
+                            key={lvl.id}
+                            onClick={() => setSessionForm({ ...sessionForm, intensity: lvl.id })}
+                            className={`py-2.5 px-2 rounded-xl border text-xs font-bold text-center transition-all ${
+                              active
+                                ? 'bg-slate-900 text-white border-slate-900'
+                                : 'bg-slate-50 text-slate-700 border-slate-200 hover:bg-slate-100'
+                            }`}
+                          >
+                            {lvl.label}
+                          </button>
+                        );
+                      })}
+                    </div>
+                  </div>
+
+                  {/* Duración y Pulsaciones de la pulsera */}
+                  <div className="grid grid-cols-3 gap-2.5">
+                    <div>
+                      <label className="block text-[11px] font-semibold text-slate-600 mb-1">
+                        Duración (min)
+                      </label>
+                      <input
+                        type="number"
+                        min="1"
+                        max="300"
+                        required
+                        value={sessionForm.durationMin}
+                        onChange={(e) => setSessionForm({ ...sessionForm, durationMin: e.target.value })}
+                        className="w-full px-3 py-2 rounded-xl border border-slate-300 text-sm font-bold"
+                      />
+                    </div>
+                    <div>
+                      <label className="block text-[11px] font-semibold text-slate-600 mb-1">
+                        FC Media (bpm)
+                      </label>
+                      <input
+                        type="number"
+                        min="60"
+                        max="210"
+                        value={sessionForm.avgHr}
+                        onChange={(e) => setSessionForm({ ...sessionForm, avgHr: e.target.value })}
+                        className="w-full px-3 py-2 rounded-xl border border-slate-300 text-sm font-bold text-rose-600"
+                      />
+                    </div>
+                    <div>
+                      <label className="block text-[11px] font-semibold text-slate-600 mb-1">
+                        FC Máx (bpm)
+                      </label>
+                      <input
+                        type="number"
+                        min="70"
+                        max="220"
+                        value={sessionForm.maxHr}
+                        onChange={(e) => setSessionForm({ ...sessionForm, maxHr: e.target.value })}
+                        className="w-full px-3 py-2 rounded-xl border border-slate-300 text-sm font-bold text-rose-700"
+                      />
+                    </div>
+                  </div>
+
+                  {/* Fecha y detalle específico */}
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                    <div>
+                      <label className="block text-[11px] font-semibold text-slate-600 mb-1">
+                        Fecha
+                      </label>
+                      <input
+                        type="date"
+                        value={sessionForm.date}
+                        onChange={(e) => setSessionForm({ ...sessionForm, date: e.target.value })}
+                        className="w-full px-3 py-2 rounded-xl border border-slate-300 text-xs"
+                      />
+                    </div>
+                    <div>
+                      <label className="block text-[11px] font-semibold text-slate-600 mb-1">
+                        {SPORTS.find((s) => s.id === sessionForm.sportId)?.metricsConfig.extraFieldLabel}
+                      </label>
+                      <input
+                        type="text"
+                        value={sessionForm.detail}
+                        onChange={(e) => setSessionForm({ ...sessionForm, detail: e.target.value })}
+                        placeholder={SPORTS.find((s) => s.id === sessionForm.sportId)?.metricsConfig.extraPlaceholder}
+                        className="w-full px-3 py-2 rounded-xl border border-slate-300 text-xs"
+                      />
+                    </div>
+                  </div>
+
+                  {/* Estimación en tiempo real de calorías y carga antes de guardar */}
+                  {(() => {
+                    const previewMetrics = calculateWorkoutMetrics({
+                      durationMin: sessionForm.durationMin,
+                      avgHr: sessionForm.avgHr,
+                      maxHr: sessionForm.maxHr,
+                      intensity: sessionForm.intensity,
+                      sportId: sessionForm.sportId,
+                      userMaxHr
+                    });
+                    return (
+                      <div className="bg-slate-50 border border-slate-200 rounded-2xl px-4 py-2.5 flex items-center justify-between text-xs">
+                        <span className="text-slate-600 font-medium">Estimación de sesión:</span>
+                        <div className="flex items-center gap-3 font-bold">
+                          <span className="text-orange-600">🔥 ~{previewMetrics.estimatedKcal} kcal</span>
+                          <span className="text-indigo-600">⚡ {previewMetrics.loadScore} pts</span>
+                        </div>
+                      </div>
+                    );
+                  })()}
+
+                  <button
+                    type="submit"
+                    className="w-full py-3.5 rounded-2xl bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-sm shadow-md transition-all flex items-center justify-center gap-2"
+                  >
+                    <Icon name="checkCircle" className="w-5 h-5" />
+                    <span>Guardar Entrenamiento</span>
+                  </button>
+                </form>
+              </div>
+            </div>
+          )}
+
+          {/* CABECERA OSCURA DEPORTIVA */}
+          <header className="bg-[#0F172A] text-white sticky top-0 z-30 shadow-sm">
+            <div className="max-w-5xl mx-auto px-4 sm:px-6 h-16 flex items-center justify-between gap-2">
+              <div className="flex items-center gap-2.5">
+                <div className="w-9 h-9 rounded-xl bg-emerald-500/20 border border-emerald-400/30 text-emerald-400 flex items-center justify-center">
+                  <Icon name="activity" className="w-5 h-5" />
+                </div>
+                <div>
+                  <div className="flex items-center gap-2">
+                    <h1 className="font-extrabold text-lg tracking-tight leading-none">PulseBand</h1>
+                    <span className="text-[10px] font-bold uppercase tracking-wider px-1.5 py-0.5 rounded bg-emerald-500/20 text-emerald-300">
+                      QWatch Sync
+                    </span>
+                  </div>
+                  <span className="text-[11px] text-slate-400 hidden sm:inline">
+                    Control rápido de entrenamientos y carga cardíaca
+                  </span>
+                </div>
+              </div>
+
+              {/* Navegación Desktop */}
+              <nav className="hidden md:flex items-center bg-slate-800/80 p-1 rounded-xl border border-slate-700">
+                {[
+                  { id: 'calendar', label: 'Calendario', icon: 'calendar' },
+                  { id: 'recorder', label: 'Botón Pulsera', icon: 'watch' },
+                  { id: 'history', label: 'Análisis y Sesiones', icon: 'barChart' },
+                  { id: 'import', label: 'Importar QWatch', icon: 'upload' },
+                  { id: 'guide', label: 'Guía Deportiva', icon: 'info' }
+                ].map((tab) => (
+                  <button
+                    key={tab.id}
+                    onClick={() => setActiveTab(tab.id)}
+                    className={`flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold transition-all ${
+                      activeTab === tab.id
+                        ? 'bg-emerald-500 text-slate-950 shadow-xs'
+                        : 'text-slate-300 hover:text-white'
+                    }`}
+                  >
+                    <Icon name={tab.icon} className="w-4 h-4" />
+                    <span>{tab.label}</span>
+                  </button>
+                ))}
+              </nav>
+
+              <div className="flex items-center gap-2">
+                <button
+                  onClick={() => syncFromHealthBridge(false)}
+                  disabled={isSyncingHealth}
+                  className="px-3 py-1.5 rounded-xl bg-emerald-500/15 hover:bg-emerald-500/25 border border-emerald-400/30 text-xs font-semibold text-emerald-300 flex items-center gap-1.5"
+                  title="Sincronizar automáticamente con Health Connect / QWatch Pro"
+                >
+                  <Icon name="refresh" className={`w-3.5 h-3.5 ${isSyncingHealth ? 'animate-spin' : ''}`} />
+                  <span className="hidden sm:inline">
+                    {lastHealthSync ? `Sync ${lastHealthSync}` : 'Sync QWatch'}
+                  </span>
+                </button>
+
+                <button
+                  onClick={() => setShowProfileModal(true)}
+                  className="px-3 py-1.5 rounded-xl bg-slate-800/80 hover:bg-slate-700 border border-slate-700 text-xs font-semibold text-slate-200 flex items-center gap-1.5"
+                  title="Configurar peso, altura y metabolismo basal"
+                >
+                  <Icon name="sliders" className="w-3.5 h-3.5 text-amber-400" />
+                  <span className="hidden sm:inline">Perfil ({baseDailyMetabolism} kcal)</span>
+                  <span className="sm:hidden">TMB</span>
+                </button>
+
+                <button
+                  onClick={() => {
+                    setPendingSessionToClassify(null);
+                    setShowManualForm(true);
+                  }}
+                  className="px-3 py-1.5 rounded-xl bg-slate-800 hover:bg-slate-700 border border-slate-700 text-xs font-semibold flex items-center gap-1.5"
+                >
+                  <Icon name="plus" className="w-4 h-4 text-emerald-400" />
+                  <span>Añadir</span>
+                </button>
+              </div>
+            </div>
+          </header>
+
+          <main className="max-w-5xl mx-auto px-4 sm:px-6 pt-6 space-y-6">
+            {/* ================= PESTAÑA 0: CALENDARIO RESUMEN (SEMANA / MES / AÑO) ================= */}
+            {activeTab === 'calendar' && (
+              <div className="space-y-6">
+                {/* Cabecera del Calendario y Selector Semana / Mes / Año */}
+                <div className="bg-white rounded-3xl p-5 sm:p-6 border border-slate-200 shadow-2xs space-y-5">
+                  <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+                    <div>
+                      <span className="text-[11px] font-bold uppercase tracking-wider text-emerald-600">
+                        Resumen de Actividad
+                      </span>
+                      <div className="flex items-center gap-2.5 mt-0.5">
+                        <button
+                          onClick={() => navigateCalendar(-1)}
+                          className="p-1.5 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700"
+                          aria-label="Anterior"
+                        >
+                          <Icon name="chevronLeft" className="w-4 h-4" />
+                        </button>
+                        <h2 className="text-lg sm:text-xl font-extrabold text-slate-900 min-w-[175px] text-center">
+                          {calendarData.periodTitle}
+                        </h2>
+                        <button
+                          onClick={() => navigateCalendar(1)}
+                          className="p-1.5 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700"
+                          aria-label="Siguiente"
+                        >
+                          <Icon name="chevronRight" className="w-4 h-4" />
+                        </button>
+                        <button
+                          onClick={() => {
+                            setCalendarCursor(new Date());
+                            setSelectedCalendarDate(todayStr);
+                          }}
+                          className="text-xs font-semibold px-2.5 py-1 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-700"
+                        >
+                          Hoy
+                        </button>
+                      </div>
+                    </div>
+
+                    {/* Conmutador de Escala Temporal */}
+                    <div className="flex items-center bg-slate-100 p-1 rounded-2xl border border-slate-200 self-start sm:self-auto">
+                      {[
+                        { id: 'week', label: 'Semana' },
+                        { id: 'month', label: 'Mes' },
+                        { id: 'year', label: 'Año' }
+                      ].map((mode) => (
+                        <button
+                          key={mode.id}
+                          onClick={() => setCalendarView(mode.id)}
+                          className={`px-4 py-1.5 rounded-xl text-xs font-bold transition-all ${
+                            calendarView === mode.id
+                              ? 'bg-slate-900 text-white shadow-2xs'
+                              : 'text-slate-600 hover:text-slate-900'
+                          }`}
+                        >
+                          {mode.label}
+                        </button>
+                      ))}
+                    </div>
+                  </div>
+
+                  {/* Métricas Resumen del Periodo Seleccionado */}
+                  <div className="grid grid-cols-2 sm:grid-cols-5 gap-3 pt-1">
+                    <div className="bg-slate-50 rounded-2xl p-3.5 border border-slate-200/80">
+                      <span className="text-[11px] text-slate-500 block">Entrenamientos</span>
+                      <span className="text-xl font-extrabold text-slate-900">
+                        {calendarData.periodWorkouts.length}
+                      </span>
+                    </div>
+                    <div className="bg-slate-50 rounded-2xl p-3.5 border border-slate-200/80">
+                      <span className="text-[11px] text-slate-500 block">Tiempo activo</span>
+                      <span className="text-xl font-extrabold text-emerald-600">
+                        {calendarData.periodMins} min
+                      </span>
+                    </div>
+                    <div className="bg-slate-50 rounded-2xl p-3.5 border border-slate-200/80">
+                      <span className="text-[11px] text-slate-500 block">Kcal Entrenos</span>
+                      <span className="text-xl font-extrabold text-orange-600">
+                        {calendarData.periodKcal.toLocaleString('es-ES')} kcal
+                      </span>
+                    </div>
+                    <div className="bg-slate-50 rounded-2xl p-3.5 border border-slate-200/80">
+                      <span className="text-[11px] text-slate-500 block">Gasto Total (TDEE)</span>
+                      <span className="text-xl font-extrabold text-amber-700">
+                        {calendarData.periodTotalAllKcal.toLocaleString('es-ES')} kcal
+                      </span>
+                    </div>
+                    <button
+                      onClick={() => setActiveTab('recorder')}
+                      className="col-span-2 sm:col-span-1 bg-emerald-600 hover:bg-emerald-700 text-white rounded-2xl p-3.5 text-left flex flex-col justify-between transition-all shadow-2xs"
+                    >
+                      <span className="text-[11px] font-semibold text-emerald-100">Acceso rápido</span>
+                      <span className="text-xs sm:text-sm font-extrabold flex items-center gap-1.5">
+                        <Icon name="play" className="w-3.5 h-3.5 fill-current" />
+                        <span>Botón Pulsera</span>
+                      </span>
+                    </button>
+                  </div>
+
+                  {/* Leyenda de tus 4 deportes */}
+                  <div className="flex flex-wrap items-center gap-3 pt-1 text-xs text-slate-600">
+                    {SPORTS.map((sp) => (
+                      <span key={sp.id} className="inline-flex items-center gap-1.5 bg-slate-50 px-2.5 py-1 rounded-full border border-slate-200">
+                        <span className="w-2.5 h-2.5 rounded-full" style={{ backgroundColor: sp.color }} />
+                        <span>{sp.emoji} {sp.shortName}</span>
+                      </span>
+                    ))}
+                  </div>
+                </div>
+
+                {/* VISTA 1: SEMANA */}
+                {calendarView === 'week' && (
+                  <div className="grid grid-cols-1 sm:grid-cols-7 gap-3">
+                    {calendarData.weekDays.map((day, idx) => {
+                      const dayNames = ['Lun', 'Mar', 'Mié', 'Jue', 'Vie', 'Sáb', 'Dom'];
+                      const isToday = day.iso === todayStr;
+                      const isSelected = day.iso === selectedCalendarDate;
+                      return (
+                        <div
+                          key={day.iso}
+                          onClick={() => setSelectedCalendarDate(day.iso)}
+                          className={`bg-white rounded-3xl p-3.5 border transition-all cursor-pointer flex flex-col justify-between min-h-[150px] ${
+                            isSelected
+                              ? 'border-emerald-500 ring-2 ring-emerald-500/20'
+                              : isToday
+                              ? 'border-slate-400'
+                              : 'border-slate-200 hover:border-slate-300'
+                          }`}
+                        >
+                          <div className="flex items-center justify-between pb-2 border-b border-slate-100">
+                            <span className="text-xs font-bold text-slate-500">{dayNames[idx]}</span>
+                            <span
+                              className={`text-xs font-extrabold w-6 h-6 rounded-full flex items-center justify-center ${
+                                isToday ? 'bg-emerald-600 text-white' : 'text-slate-800'
+                              }`}
+                            >
+                              {day.dayNum}
+                            </span>
+                          </div>
+
+                          <div className="space-y-1.5 my-2 flex-1">
+                            {day.items.length === 0 ? (
+                              <span className="text-[11px] text-slate-400 block pt-3 text-center">
+                                Descanso
+                              </span>
+                            ) : (
+                              day.items.map((w) => (
+                                <div
+                                  key={w.id}
+                                  className="p-2 rounded-xl text-[11px] font-semibold text-white"
+                                  style={{ backgroundColor: w.sport.color }}
+                                >
+                                  <div>{w.sport.emoji} {w.sport.shortName}</div>
+                                  <div className="text-[10px] opacity-90">{w.durationMin}m · {w.avgHr}bpm</div>
+                                </div>
+                              ))
+                            )}
+                          </div>
+                        </div>
+                      );
+                    })}
+                  </div>
+                )}
+
+                {/* VISTA 2: MES */}
+                {calendarView === 'month' && (
+                  <div className="bg-white rounded-3xl p-4 sm:p-6 border border-slate-200 shadow-2xs space-y-3">
+                    <div className="grid grid-cols-7 text-center text-[11px] font-bold uppercase tracking-wider text-slate-400 pb-1">
+                      {['Lun', 'Mar', 'Mié', 'Jue', 'Vie', 'Sáb', 'Dom'].map((d) => (
+                        <div key={d}>{d}</div>
+                      ))}
+                    </div>
+
+                    <div className="grid grid-cols-7 gap-1.5 sm:gap-2.5">
+                      {calendarData.monthCells.map((cell, idx) => {
+                        if (!cell) return <div key={`empty-${idx}`} className="h-16 sm:h-24 rounded-2xl bg-slate-50/50" />;
+                        const isToday = cell.iso === todayStr;
+                        const isSelected = cell.iso === selectedCalendarDate;
+                        return (
+                          <button
+                            key={cell.iso}
+                            onClick={() => setSelectedCalendarDate(cell.iso)}
+                            className={`h-16 sm:h-24 rounded-2xl p-1.5 sm:p-2 border text-left flex flex-col justify-between transition-all ${
+                              isSelected
+                                ? 'bg-emerald-50/60 border-emerald-500 ring-2 ring-emerald-500/20'
+                                : cell.items.length > 0
+                                ? 'bg-slate-50 border-slate-300 hover:border-slate-400'
+                                : 'bg-white border-slate-100 hover:bg-slate-50'
+                            }`}
+                          >
+                            <span
+                              className={`text-xs font-bold w-6 h-6 rounded-full flex items-center justify-center ${
+                                isToday ? 'bg-slate-900 text-white' : 'text-slate-700'
+                              }`}
+                            >
+                              {cell.dayNum}
+                            </span>
+
+                            {cell.items.length > 0 && (
+                              <div className="space-y-1 w-full overflow-hidden">
+                                {/* En móvil puntos de color; en tablet/desktop etiquetas compactas */}
+                                <div className="flex sm:hidden items-center gap-1 flex-wrap">
+                                  {cell.items.map((w) => (
+                                    <span
+                                      key={w.id}
+                                      className="w-2.5 h-2.5 rounded-full"
+                                      style={{ backgroundColor: w.sport.color }}
+                                    />
+                                  ))}
+                                </div>
+                                <div className="hidden sm:flex flex-col gap-1">
+                                  {cell.items.slice(0, 2).map((w) => (
+                                    <div
+                                      key={w.id}
+                                      className="text-[10px] font-bold text-white px-1.5 py-0.5 rounded-md truncate"
+                                      style={{ backgroundColor: w.sport.color }}
+                                    >
+                                      {w.sport.emoji} {w.durationMin}m
+                                    </div>
+                                  ))}
+                                </div>
+                              </div>
+                            )}
+                          </button>
+                        );
+                      })}
+                    </div>
+                  </div>
+                )}
+
+                {/* VISTA 3: AÑO (12 MESES CON MAPA DE ACTIVIDAD) */}
+                {calendarView === 'year' && (
+                  <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
+                    {calendarData.yearMonths.map((mObj) => (
+                      <div
+                        key={mObj.name}
+                        onClick={() => {
+                          setCalendarCursor(new Date(calendarCursor.getFullYear(), mObj.monthIndex, 1));
+                          setCalendarView('month');
+                        }}
+                        className="bg-white rounded-3xl p-4 border border-slate-200 hover:border-emerald-400 transition-all cursor-pointer space-y-3"
+                      >
+                        <div className="flex items-center justify-between">
+                          <h3 className="font-bold text-sm text-slate-900">{mObj.name}</h3>
+                          <span className="text-[11px] font-bold px-2 py-0.5 rounded-full bg-slate-100 text-slate-700">
+                            {mObj.workouts.length} ses. · {mObj.totalMins}m
+                          </span>
+                        </div>
+
+                        {/* Mini cuadrícula de días del mes */}
+                        <div className="grid grid-cols-7 gap-1">
+                          {mObj.days.map((dItem) => {
+                            const firstSport = dItem.items[0]?.sport;
+                            return (
+                              <div
+                                key={dItem.iso}
+                                title={`${dItem.iso}: ${dItem.items.length} sesión(es)`}
+                                className="h-3.5 rounded-xs"
+                                style={{
+                                  backgroundColor: firstSport ? firstSport.color : '#F1F5F9'
+                                }}
+                              />
+                            );
+                          })}
+                        </div>
+                      </div>
+                    ))}
+                  </div>
+                )}
+
+                {/* DETALLE DEL DÍA SELECCIONADO EN EL CALENDARIO */}
+                {calendarView !== 'year' && (() => {
+                  const dayBreakdown = getDailyKcalBreakdown(selectedCalendarDate);
+                  const dayWorkoutsList = workoutsByDate[selectedCalendarDate] || [];
+                  const hrSuggestion = detectActivityFromHeartRate({
+                    restingHr: dayBreakdown.bio.restingHr,
+                    peakHr: dayBreakdown.bio.peakHr,
+                    userMaxHr
+                  });
+                  return (
+                    <div className="bg-white rounded-3xl p-5 border border-slate-200 space-y-4">
+                      <div className="flex flex-wrap items-center justify-between gap-2">
+                        <h3 className="font-bold text-base text-slate-900">
+                          Balance Diario · {selectedCalendarDate}
+                        </h3>
+                        <button
+                          onClick={() => {
+                            setPendingSessionToClassify(null);
+                            setSessionForm((prev) => ({ ...prev, date: selectedCalendarDate }));
+                            setShowManualForm(true);
+                          }}
+                          className="text-xs font-bold px-3 py-1.5 rounded-xl bg-emerald-50 text-emerald-700 hover:bg-emerald-100 flex items-center gap-1"
+                        >
+                          <Icon name="plus" className="w-3.5 h-3.5" />
+                          <span>Registrar en este día</span>
+                        </button>
+                      </div>
+
+                      {/* Desglose Total de Calorías Quemadas del Día (Descanso + Pasos + Entreno) */}
+                      <div className="bg-gradient-to-r from-amber-50/80 via-orange-50/60 to-slate-50 rounded-2xl p-4 border border-amber-200/70 space-y-3">
+                        <div className="flex flex-wrap items-center justify-between gap-2">
+                          <div>
+                            <span className="text-[11px] font-bold uppercase tracking-wider text-amber-800 block">
+                              Gasto Calórico Total del Día (Descanso + Actividad)
+                            </span>
+                            <span className="text-2xl font-black text-slate-900">
+                              ~{dayBreakdown.totalDayKcal.toLocaleString('es-ES')} kcal
+                            </span>
+                          </div>
+                          <div className="flex items-center gap-2 bg-white px-3 py-1.5 rounded-xl border border-amber-200 text-xs">
+                            <span className="text-slate-500 font-medium">Pasos pulsera:</span>
+                            <input
+                              type="number"
+                              step="500"
+                              min="0"
+                              max="50000"
+                              value={dayBreakdown.steps}
+                              onChange={(e) =>
+                                setDailyStepsByDate((prev) => ({
+                                  ...prev,
+                                  [selectedCalendarDate]: Number(e.target.value)
+                                }))
+                              }
+                              className="w-16 font-bold text-slate-900 border-b border-slate-300 text-center focus:outline-none"
+                            />
+                          </div>
+                        </div>
+
+                        <div className="grid grid-cols-3 gap-2 text-xs">
+                          <div className="bg-white/90 rounded-xl p-2.5 border border-slate-200/70">
+                            <span className="text-[10px] text-slate-500 block">Reposo / Sueño (TMB)</span>
+                            <span className="font-bold text-slate-800">{dayBreakdown.bmr} kcal</span>
+                          </div>
+                          <div className="bg-white/90 rounded-xl p-2.5 border border-slate-200/70">
+                            <span className="text-[10px] text-slate-500 block">Pasos y día a día</span>
+                            <span className="font-bold text-amber-700">+{dayBreakdown.neatKcal} kcal</span>
+                          </div>
+                          <div className="bg-white/90 rounded-xl p-2.5 border border-slate-200/70">
+                            <span className="text-[10px] text-slate-500 block">Entrenamientos</span>
+                            <span className="text-bold text-orange-600">+{dayBreakdown.activeKcal} kcal</span>
+                          </div>
+                        </div>
+
+                        {/* Parámetros Relevantes de QWatch Pro para Estado Físico y Recuperación */}
+                        <div className="pt-2 border-t border-amber-200/60 space-y-2.5">
+                          <div className="flex flex-wrap items-center justify-between gap-2">
+                            <span className="text-[11px] font-bold text-slate-700 flex items-center gap-1.5">
+                              <Icon name="heart" className="w-3.5 h-3.5 text-rose-500" />
+                              <span>Biometría QWatch Pro · Estado Físico:</span>
+                            </span>
+                            <span
+                              className={`text-[11px] font-bold px-2.5 py-0.5 rounded-full ${
+                                dayBreakdown.readinessScore >= 72
+                                  ? 'bg-emerald-100 text-emerald-800'
+                                  : dayBreakdown.readinessScore >= 48
+                                  ? 'bg-sky-100 text-sky-800'
+                                  : 'bg-amber-100 text-amber-800'
+                              }`}
+                            >
+                              Preparación Física: {dayBreakdown.readinessScore}/100
+                            </span>
+                          </div>
+
+                          <div className="grid grid-cols-2 sm:grid-cols-6 gap-2 text-xs">
+                            <div className="bg-white rounded-xl p-2 border border-slate-200/80">
+                              <label className="text-[10px] text-slate-500 block">FC Basal (bpm)</label>
+                              <input
+                                type="number"
+                                min="35"
+                                max="130"
+                                value={dayBreakdown.bio.restingHr}
+                                onChange={(e) => updateDayBiometric(selectedCalendarDate, 'restingHr', e.target.value)}
+                                className="w-full font-bold text-rose-600 focus:outline-none"
+                              />
+                            </div>
+                            <div className="bg-white rounded-xl p-2 border border-rose-200 bg-rose-50/30">
+                              <label className="text-[10px] font-semibold text-rose-700 block">FC Máx Día (bpm)</label>
+                              <input
+                                type="number"
+                                min="0"
+                                max="220"
+                                placeholder="Ej. 156"
+                                value={dayBreakdown.bio.peakHr || ''}
+                                onChange={(e) => updateDayBiometric(selectedCalendarDate, 'peakHr', e.target.value)}
+                                className="w-full font-extrabold text-rose-700 bg-transparent focus:outline-none"
+                              />
+                            </div>
+                            <div className="bg-white rounded-xl p-2 border border-slate-200/80">
+                              <label className="text-[10px] text-slate-500 block">VFC (ms)</label>
+                              <input
+                                type="number"
+                                min="5"
+                                max="200"
+                                value={dayBreakdown.bio.hrvMs}
+                                onChange={(e) => updateDayBiometric(selectedCalendarDate, 'hrvMs', e.target.value)}
+                                className="w-full font-bold text-indigo-600 focus:outline-none"
+                              />
+                            </div>
+                            <div className="bg-white rounded-xl p-2 border border-slate-200/80">
+                              <label className="text-[10px] text-slate-500 block">Sueño (horas)</label>
+                              <input
+                                type="number"
+                                step="0.1"
+                                min="0"
+                                max="16"
+                                value={dayBreakdown.bio.sleepHours}
+                                onChange={(e) => updateDayBiometric(selectedCalendarDate, 'sleepHours', e.target.value)}
+                                className="w-full font-bold text-purple-700 focus:outline-none"
+                              />
+                            </div>
+                            <div className="bg-white rounded-xl p-2 border border-slate-200/80">
+                              <label className="text-[10px] text-slate-500 block">Estrés (0-100)</label>
+                              <input
+                                type="number"
+                                min="1"
+                                max="100"
+                                value={dayBreakdown.bio.stressScore}
+                                onChange={(e) => updateDayBiometric(selectedCalendarDate, 'stressScore', e.target.value)}
+                                className="w-full font-bold text-teal-700 focus:outline-none"
+                              />
+                            </div>
+                            <div className="bg-white rounded-xl p-2 border border-slate-200/80">
+                              <label className="text-[10px] text-slate-500 block">Energía QWatch</label>
+                              <input
+                                type="number"
+                                min="1"
+                                max="100"
+                                value={dayBreakdown.bio.energyScore}
+                                onChange={(e) => updateDayBiometric(selectedCalendarDate, 'energyScore', e.target.value)}
+                                className="w-full font-bold text-sky-700 focus:outline-none"
+                              />
+                            </div>
+                          </div>
+
+                          {/* Sugerencia Inteligente de Actividad según el Pico Cardíaco del Día */}
+                          {hrSuggestion.detected && dayWorkoutsList.length === 0 && (
+                            <div className="bg-emerald-50 border border-emerald-200 rounded-2xl p-3.5 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                              <div className="space-y-1">
+                                <div className="flex flex-wrap items-center gap-2">
+                                  <span className="inline-flex items-center gap-1 text-[11px] font-extrabold uppercase tracking-wider text-emerald-700">
+                                    <Icon name="sparkles" className="w-3.5 h-3.5" />
+                                    <span>Actividad detectada por pulso ({hrSuggestion.confidence})</span>
+                                  </span>
+                                </div>
+                                <p className="text-xs font-bold text-slate-900">
+                                  {hrSuggestion.sport.emoji} Posible sesión de {hrSuggestion.sport.name} (~{hrSuggestion.estimatedDuration} min · FC media ~{hrSuggestion.estimatedAvgHr} bpm)
+                                </p>
+                                <p className="text-[11px] text-slate-600">{hrSuggestion.explanation}</p>
+                              </div>
+
+                              <div className="flex items-center gap-2 shrink-0">
+                                <button
+                                  type="button"
+                                  onClick={() => handleAcceptHrSuggestion(selectedCalendarDate, hrSuggestion)}
+                                  className="px-3.5 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold shadow-2xs flex items-center gap-1.5"
+                                >
+                                  <Icon name="check" className="w-3.5 h-3.5" />
+                                  <span>Confirmar</span>
+                                </button>
+                                <button
+                                  type="button"
+                                  onClick={() => {
+                                    setPendingSessionToClassify(null);
+                                    setSessionForm({
+                                      date: selectedCalendarDate,
+                                      startTime: '18:30',
+                                      sportId: hrSuggestion.suggestedSportId,
+                                      durationMin: hrSuggestion.estimatedDuration,
+                                      intensity: hrSuggestion.suggestedIntensity,
+                                      avgHr: hrSuggestion.estimatedAvgHr,
+                                      maxHr: hrSuggestion.peakHr,
+                                      gymBlocks: ['upper', 'core'],
+                                      detail: '',
+                                      notes: ''
+                                    });
+                                    setShowManualForm(true);
+                                  }}
+                                  className="px-3 py-2 rounded-xl bg-white hover:bg-slate-100 text-slate-700 border border-slate-300 text-xs font-semibold"
+                                >
+                                  Ajustar
+                                </button>
+                              </div>
+                            </div>
+                          )}
+
+                          <p className="text-[11px] text-slate-600 bg-white/70 rounded-xl px-3 py-1.5">
+                            💡 {dayBreakdown.readinessAdvice}
+                          </p>
+                        </div>
+                      </div>
+
+                      {dayWorkoutsList.length === 0 ? (
+                        <p className="text-xs text-slate-500 py-1">
+                          Día sin entrenamiento confirmado (se contabiliza tu gasto basal y pasos de la pulsera).
+                        </p>
+                      ) : (
+                        <div className="space-y-2.5">
+                          {dayWorkoutsList.map((item) => (
+                            <div
+                              key={item.id}
+                              className="p-3.5 rounded-2xl bg-slate-50 border border-slate-200 flex items-center justify-between gap-3"
+                            >
+                              <div className="flex items-center gap-3">
+                                <span className="text-2xl">{item.sport.emoji}</span>
+                                <div>
+                                  <div className="flex flex-wrap items-center gap-2">
+                                    <span className="font-bold text-sm text-slate-900">{item.sport.name}</span>
+                                    <span className={`text-[10px] font-bold px-2 py-0.5 rounded-full border ${item.metrics.zoneColor}`}>
+                                      {item.metrics.zone}
+                                    </span>
+                                  </div>
+                                  <p className="text-xs text-slate-600 mt-0.5">
+                                    {item.durationMin} min · FC media {item.avgHr} bpm (Máx {item.maxHr}) · 🔥 ~{item.metrics.estimatedKcal} kcal · Carga {item.metrics.loadScore} pts
+                                  </p>
+                                </div>
+                              </div>
+                            </div>
+                          ))}
+                        </div>
+                      )}
+                    </div>
+                  );
+                })()}
+              </div>
+            )}
+
+            {/* ================= PESTAÑA 1: BOTÓN PULSERA (INICIO / FIN) ================= */}
+            {activeTab === 'recorder' && (
+              <div className="space-y-6">
+                {/* Tarjeta Principal: Botón Único Inicio / Fin */}
+                <section className="bg-gradient-to-br from-[#0F172A] via-[#1E293B] to-[#0F172A] text-white rounded-3xl p-6 sm:p-8 shadow-lg border border-slate-800 text-center space-y-6">
+                  <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-white/10 text-xs font-semibold text-emerald-300">
+                    <Icon name="watch" className="w-4 h-4" />
+                    <span>Modo Pulsera Sin Pantalla · Inicio y Fin sin menús previos</span>
+                  </div>
+
+                  {!activeSession ? (
+                    <div className="space-y-5 py-2">
+                      <h2 className="text-xl sm:text-2xl font-bold">
+                        Listo para empezar tu entrenamiento
+                      </h2>
+                      <p className="text-xs sm:text-sm text-slate-300 max-w-md mx-auto leading-relaxed">
+                        Pulsa el botón para marcar el inicio al mismo tiempo que pulsas tu pulsera. Al terminar, elegirás con un toque si fue <strong>Natación, Gimnasio, Baloncesto o Andar</strong>.
+                      </p>
+
+                      <div className="pt-2 flex justify-center">
+                        <button
+                          onClick={handleStartBandButton}
+                          className="relative w-40 h-40 rounded-full bg-emerald-500 hover:bg-emerald-400 active:scale-95 text-slate-950 font-extrabold shadow-xl transition-all flex flex-col items-center justify-center gap-1.5"
+                        >
+                          <span className="pulse-ring absolute inset-0 rounded-full bg-emerald-400 pointer-events-none"></span>
+                          <Icon name="play" className="w-10 h-10 fill-current" />
+                          <span className="text-base tracking-wide">INICIAR</span>
+                          <span className="text-[11px] font-semibold opacity-80">1 toque</span>
+                        </button>
+                      </div>
+                    </div>
+                  ) : (
+                    <div className="space-y-5 py-2">
+                      <div className="space-y-1">
+                        <span className="text-xs uppercase tracking-widest text-emerald-400 font-bold">
+                          Entrenamiento en curso · Inicio {activeSession.startTime}
+                        </span>
+                        <div className="text-5xl sm:text-6xl font-black font-mono tracking-tight text-white">
+                          {formatDuration(elapsedSec)}
+                        </div>
+                      </div>
+
+                      <div className="pt-2 flex justify-center">
+                        <button
+                          onClick={handleStopBandButton}
+                          className="w-40 h-40 rounded-full bg-rose-500 hover:bg-rose-400 active:scale-95 text-white font-extrabold shadow-xl transition-all flex flex-col items-center justify-center gap-1.5"
+                        >
+                          <Icon name="square" className="w-9 h-9 fill-current" />
+                          <span className="text-base tracking-wide">FINALIZAR</span>
+                          <span className="text-[11px] font-semibold opacity-90">Clasificar deporte</span>
+                        </button>
+                      </div>
+                    </div>
+                  )}
+                </section>
+
+                {/* Resumen de los 4 Deportes */}
+                <div className="grid grid-cols-2 lg:grid-cols-4 gap-3.5">
+                  {analytics.bySport.map((sp) => (
+                    <div
+                      key={sp.id}
+                      onClick={() => {
+                        setSportFilter(sp.id);
+                        setActiveTab('history');
+                      }}
+                      className="bg-white rounded-3xl p-4 border border-slate-200 shadow-2xs hover:border-slate-300 transition-all cursor-pointer space-y-2.5"
+                    >
+                      <div className="flex items-center justify-between">
+                        <span className="text-2xl">{sp.emoji}</span>
+                        <span className={`text-[11px] font-bold px-2 py-0.5 rounded-full border ${sp.bgSoft}`}>
+                          {sp.count} ses.
+                        </span>
+                      </div>
+                      <div>
+                        <h3 className="font-bold text-sm text-slate-900">{sp.shortName}</h3>
+                        <p className="text-xs text-slate-500">{sp.minutes} min acumulados</p>
+                      </div>
+                      <div className="w-full h-1.5 bg-slate-100 rounded-full overflow-hidden">
+                        <div
+                          className="h-full rounded-full"
+                          style={{ width: `${Math.max(8, sp.pctMinutes)}%`, backgroundColor: sp.color }}
+                        />
+                      </div>
+                    </div>
+                  ))}
+                </div>
+
+                {/* Últimas 3 sesiones registradas */}
+                <div className="bg-white rounded-3xl p-5 border border-slate-200 space-y-3">
+                  <div className="flex items-center justify-between">
+                    <h3 className="font-bold text-base text-slate-900">Últimos Entrenamientos</h3>
+                    <button
+                      onClick={() => setActiveTab('history')}
+                      className="text-xs font-semibold text-emerald-700 hover:underline"
+                    >
+                      Ver análisis completo →
+                    </button>
+                  </div>
+                  <div className="space-y-2.5">
+                    {analytics.enriched.slice(0, 3).map((item) => (
+                      <div
+                        key={item.id}
+                        className="p-3.5 rounded-2xl bg-slate-50 border border-slate-200/80 flex items-center justify-between gap-3"
+                      >
+                        <div className="flex items-center gap-3">
+                          <span className="text-2xl">{item.sport.emoji}</span>
+                          <div>
+                            <div className="flex flex-wrap items-center gap-2">
+                              <span className="font-bold text-sm text-slate-900">{item.sport.shortName}</span>
+                              <span className="text-xs text-slate-500">{item.date}</span>
+                              <span className={`text-[10px] font-bold px-2 py-0.5 rounded-full border ${item.metrics.zoneColor}`}>
+                                {item.metrics.zone}
+                              </span>
+                            </div>
+                            <p className="text-xs text-slate-600 mt-0.5">
+                              {item.durationMin} min · FC media {item.avgHr} bpm · 🔥 ~{item.metrics.estimatedKcal} kcal · Carga {item.metrics.loadScore} pts
+                            </p>
+                          </div>
+                        </div>
+                      </div>
+                    ))}
+                  </div>
+                </div>
+              </div>
+            )}
+
+            {/* ================= PESTAÑA 2: ANÁLISIS Y SESIONES ================= */}
+            {activeTab === 'history' && (
+              <div className="space-y-6">
+                <div className="flex flex-wrap items-center justify-between gap-3">
+                  <div>
+                    <h2 className="text-xl sm:text-2xl font-bold text-slate-900">
+                      Análisis de Carga e Intensidad
+                    </h2>
+                    <p className="text-sm text-slate-500">
+                      Evaluación por zonas cardíacas reales y equilibrio entre tus 4 disciplinas.
+                    </p>
+                  </div>
+
+                  {/* Ajuste FC Máxima personal */}
+                  <div className="bg-white px-3.5 py-2 rounded-2xl border border-slate-200 flex items-center gap-2 text-xs">
+                    <Icon name="sliders" className="w-4 h-4 text-slate-500" />
+                    <span className="font-semibold text-slate-600">Tu FC Máx:</span>
+                    <input
+                      type="number"
+                      min="140"
+                      max="220"
+                      value={userMaxHr}
+                      onChange={(e) => setUserMaxHr(Number(e.target.value) || 185)}
+                      className="w-14 font-bold text-slate-900 border-b border-slate-300 text-center focus:outline-none"
+                    />
+                    <span className="text-slate-400">bpm</span>
+                  </div>
+                </div>
+
+                {/* KPIs Globales */}
+                <div className="grid grid-cols-2 sm:grid-cols-5 gap-3.5">
+                  <div className="bg-white p-4 rounded-3xl border border-slate-200">
+                    <span className="text-xs text-slate-500 block">Sesiones totales</span>
+                    <span className="text-2xl font-extrabold text-slate-900">{workouts.length}</span>
+                  </div>
+                  <div className="bg-white p-4 rounded-3xl border border-slate-200">
+                    <span className="text-xs text-slate-500 block">Tiempo acumulado</span>
+                    <span className="text-2xl font-extrabold text-emerald-600">{analytics.totalMinutes} min</span>
+                  </div>
+                  <div className="bg-white p-4 rounded-3xl border border-slate-200">
+                    <span className="text-xs text-slate-500 block">Calorías quemadas</span>
+                    <span className="text-2xl font-extrabold text-orange-600">{analytics.totalKcal} kcal</span>
+                  </div>
+                  <div className="bg-white p-4 rounded-3xl border border-slate-200">
+                    <span className="text-xs text-slate-500 block">Carga total (TRIMP)</span>
+                    <span className="text-2xl font-extrabold text-indigo-600">{analytics.totalLoad} pts</span>
+                  </div>
+                  <div className="col-span-2 sm:col-span-1 bg-white p-4 rounded-3xl border border-slate-200">
+                    <span className="text-xs text-slate-500 block">Pulso medio global</span>
+                    <span className="text-2xl font-extrabold text-rose-600">{analytics.avgHrAll} bpm</span>
+                  </div>
+                </div>
+
+                {/* Desglose de Gimnasio (Piernas / Tronco Superior / Core) */}
+                <div className="bg-white rounded-3xl p-5 border border-slate-200 flex flex-wrap items-center justify-between gap-4">
+                  <div>
+                    <h3 className="font-bold text-sm text-slate-900">
+                      🏋️ Balance Muscular en Gimnasio
+                    </h3>
+                    <p className="text-xs text-slate-500">
+                      Frecuencia trabajada por cada bloque de fuerza
+                    </p>
+                  </div>
+                  <div className="flex flex-wrap gap-2.5">
+                    {analytics.gymBlockCounts.map((b) => (
+                      <div
+                        key={b.id}
+                        className="px-3.5 py-2 rounded-2xl bg-indigo-50 border border-indigo-100 flex items-center gap-2"
+                      >
+                        <span>{b.emoji}</span>
+                        <span className="text-xs font-bold text-indigo-950">{b.label}:</span>
+                        <span className="text-xs font-extrabold text-indigo-600">{b.count} ses.</span>
+                      </div>
+                    ))}
+                  </div>
+                </div>
+
+                {/* Filtro por deporte */}
+                <div className="flex flex-wrap items-center justify-between gap-3">
+                  <div className="flex flex-wrap gap-1.5">
+                    <button
+                      onClick={() => setSportFilter('all')}
+                      className={`px-3 py-1.5 rounded-xl text-xs font-bold border ${
+                        sportFilter === 'all'
+                          ? 'bg-slate-900 text-white border-slate-900'
+                          : 'bg-white text-slate-600 border-slate-200'
+                      }`}
+                    >
+                      Todos ({workouts.length})
+                    </button>
+                    {SPORTS.map((sp) => (
+                      <button
+                        key={sp.id}
+                        onClick={() => setSportFilter(sp.id)}
+                        className={`px-3 py-1.5 rounded-xl text-xs font-bold border flex items-center gap-1.5 ${
+                          sportFilter === sp.id
+                            ? 'bg-slate-900 text-white border-slate-900'
+                            : 'bg-white text-slate-600 border-slate-200'
+                        }`}
+                      >
+                        <span>{sp.emoji}</span>
+                        <span>{sp.shortName}</span>
+                      </button>
+                    ))}
+                  </div>
+
+                  <button
+                    onClick={handleExportData}
+                    className="px-3 py-1.5 rounded-xl bg-white border border-slate-200 text-xs font-semibold text-slate-700 flex items-center gap-1.5"
+                  >
+                    <Icon name="download" className="w-3.5 h-3.5" />
+                    <span>Exportar JSON</span>
+                  </button>
+                </div>
+
+                {/* Lista detallada de entrenamientos */}
+                <div className="space-y-3">
+                  {filteredWorkouts.map((item) => (
+                    <div
+                      key={item.id}
+                      className="bg-white rounded-3xl p-4 sm:p-5 border border-slate-200 shadow-2xs flex flex-col sm:flex-row sm:items-center justify-between gap-4"
+                    >
+                      <div className="space-y-2">
+                        <div className="flex flex-wrap items-center gap-2">
+                          <span className="text-xl">{item.sport.emoji}</span>
+                          <span className="font-bold text-base text-slate-900">{item.sport.name}</span>
+                          <span className="text-xs px-2.5 py-0.5 rounded-lg bg-slate-100 text-slate-600 font-medium">
+                            {item.date} · {item.startTime}
+                          </span>
+                          <span className={`text-[11px] font-bold px-2.5 py-0.5 rounded-full border ${item.metrics.zoneColor}`}>
+                            {item.metrics.zone}
+                          </span>
+                        </div>
+
+                        {item.gymBlocks && item.gymBlocks.length > 0 && (
+                          <div className="flex flex-wrap gap-1.5">
+                            {item.gymBlocks.map((bId) => {
+                              const blk = GYM_BLOCKS.find((b) => b.id === bId);
+                              return blk ? (
+                                <span key={bId} className="text-[11px] font-semibold px-2.5 py-0.5 rounded-lg bg-indigo-50 text-indigo-700">
+                                  {blk.emoji} {blk.label}
+                                </span>
+                              ) : null;
+                            })}
+                          </div>
+                        )}
+
+                        <div className="flex flex-wrap gap-2 pt-1">
+                          <span className="px-2.5 py-1 rounded-xl bg-slate-50 border border-slate-200 text-xs">
+                            <strong>Duración:</strong> {item.durationMin} min
+                          </span>
+                          <span className="px-2.5 py-1 rounded-xl bg-rose-50/70 border border-rose-100 text-xs text-rose-900">
+                            <strong>FC Media / Máx:</strong> {item.avgHr} / {item.maxHr} bpm
+                          </span>
+                          <span className="px-2.5 py-1 rounded-xl bg-orange-50/70 border border-orange-100 text-xs text-orange-900">
+                            <strong>Calorías aprox.:</strong> ~{item.metrics.estimatedKcal} kcal
+                          </span>
+                          <span className="px-2.5 py-1 rounded-xl bg-indigo-50/70 border border-indigo-100 text-xs text-indigo-900">
+                            <strong>Carga Esfuerzo:</strong> {item.metrics.loadScore} pts
+                          </span>
+                        </div>
+
+                        {(item.detail || item.notes) && (
+                          <p className="text-xs text-slate-600">
+                            {item.detail && <span className="font-semibold">{item.detail}. </span>}
+                            {item.notes}
+                          </p>
+                        )}
+                      </div>
+
+                      <div className="flex sm:flex-col items-end justify-between gap-2">
+                        <span className="text-[10px] font-medium text-slate-400">{item.source}</span>
+                        <button
+                          onClick={() => setWorkouts((prev) => prev.filter((w) => w.id !== item.id))}
+                          className="p-2 rounded-xl text-slate-400 hover:text-rose-600 hover:bg-rose-50"
+                        >
+                          <Icon name="trash" className="w-4 h-4" />
+                        </button>
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              </div>
+            )}
+
+            {/* ================= PESTAÑA 3: IMPORTAR HISTÓRICO DE QWATCH PRO ================= */}
+            {activeTab === 'import' && (
+              <div className="space-y-6">
+                <div>
+                  <h2 className="text-xl sm:text-2xl font-bold text-slate-900">
+                    Importar Histórico desde QWatch Pro
+                  </h2>
+                  <p className="text-sm text-slate-500">
+                    Trae tus sesiones anteriores como línea base para comparar tu evolución.
+                  </p>
+                </div>
+
+                <div className="grid grid-cols-1 md:grid-cols-2 gap-5">
+                  <div className="bg-white rounded-3xl p-5 border border-slate-200 space-y-2.5">
+                    <span className="text-xs font-bold uppercase tracking-wider text-emerald-600">
+                      Sincronización Automática (APK Nativo + Health Connect)
+                    </span>
+                    <h3 className="font-bold text-base text-slate-900">1. Vincula QWatch Pro con Health Connect</h3>
+                    <p className="text-xs text-slate-600 leading-relaxed">
+                      En <strong>QWatch Pro → Perfil → Sincronizar</strong>, activa Health Connect. Si compilas este archivo con <strong>Capacitor + @capgo/capacitor-health</strong>, el botón <strong>Sync QWatch</strong> leerá pasos, sueño, VFC y pulso automáticamente al abrir la app.
+                    </p>
+                  </div>
+
+                  <div className="bg-white rounded-3xl p-5 border border-slate-200 space-y-2.5">
+                    <span className="text-xs font-bold uppercase tracking-wider text-sky-600">
+                      Si usas iPhone (Salud de Apple)
+                    </span>
+                    <h3 className="font-bold text-base text-slate-900">1. Exporta desde Salud de Apple</h3>
+                    <p className="text-xs text-slate-600 leading-relaxed">
+                      Con <strong>QWatch Pro</strong> sincronizado con Salud, abre la app Salud → tu foto de perfil → <strong>Exportar todos los datos de salud</strong> y carga el archivo <code>export.xml</code> aquí.
+                    </p>
+                  </div>
+                </div>
+
+                {/* Zona de carga de archivo */}
+                <div className="bg-white rounded-3xl p-6 border border-slate-200 space-y-4">
+                  <label className="border-2 border-dashed border-slate-300 hover:border-emerald-500 rounded-2xl p-8 flex flex-col items-center justify-center text-center cursor-pointer transition-all bg-slate-50/60">
+                    <Icon name="upload" className="w-8 h-8 text-emerald-600 mb-2" />
+                    <span className="font-bold text-sm text-slate-900">
+                      Seleccionar archivo de histórico (.XML, .CSV o .JSON)
+                    </span>
+                    <span className="text-xs text-slate-500 mt-1">
+                      Detecta automáticamente deporte, duración y frecuencia cardíaca
+                    </span>
+                    <input
+                      type="file"
+                      accept=".xml,.csv,.json,text/xml,text/csv,application/json"
+                      onChange={handleFileImportQWatch}
+                      className="hidden"
+                    />
+                  </label>
+
+                  {/* Opción alternativa: Pegado rápido de sesiones */}
+                  <div className="pt-3 border-t border-slate-100 space-y-2.5">
+                    <label className="block text-xs font-bold text-slate-700">
+                      O pega rápidamente tus sesiones de QWatch Pro (una por línea):
+                    </label>
+                    <textarea
+                      rows={3}
+                      value={pasteRawText}
+                      onChange={(e) => setPasteRawText(e.target.value)}
+                      placeholder={"2026-12-01, Natación piscina, 45 min, 135 bpm\n2026-12-03, Gimnasio fuerza, 50 min, 120 bpm\n2026-12-05, Baloncesto, 60 min, 155 bpm"}
+                      className="w-full px-3.5 py-2.5 rounded-2xl border border-slate-300 text-xs font-mono"
+                    />
+                    <button
+                      type="button"
+                      onClick={handleParseQuickText}
+                      className="px-4 py-2 rounded-xl bg-slate-900 text-white text-xs font-semibold"
+                    >
+                      Procesar líneas pegadas
+                    </button>
+                  </div>
+                </div>
+
+                {/* Vista previa antes de confirmar importación */}
+                {importPreview.length > 0 && (
+                  <div className="bg-emerald-50 border border-emerald-200 rounded-3xl p-5 space-y-4">
+                    <div className="flex items-center justify-between">
+                      <h3 className="font-bold text-base text-emerald-950">
+                        Vista previa: {importPreview.length} sesiones listas para importar
+                      </h3>
+                      <button
+                        onClick={handleConfirmImport}
+                        className="px-4 py-2 rounded-xl bg-emerald-600 text-white text-xs font-bold shadow-xs"
+                      >
+                        Confirmar e importar todo
+                      </button>
+                    </div>
+                    <div className="space-y-2 max-h-60 overflow-y-auto">
+                      {importPreview.map((p) => (
+                        <div key={p.id} className="bg-white p-3 rounded-xl text-xs flex justify-between items-center">
+                          <span>
+                            <strong>{p.date}</strong> · {SPORTS.find((s) => s.id === p.sportId)?.shortName} ({p.durationMin} min · {p.avgHr} bpm)
+                          </span>
+                          <span className="text-slate-400">{p.source}</span>
+                        </div>
+                      ))}
+                    </div>
+                  </div>
+                )}
+              </div>
+            )}
+
+            {/* ================= PESTAÑA 4: GUÍA DEPORTIVA Y HORMONAL ================= */}
+            {activeTab === 'guide' && (
+              <div className="space-y-6">
+                <div>
+                  <h2 className="text-xl sm:text-2xl font-bold text-slate-900">
+                    Impacto de tus 4 Deportes en el Equilibrio Hormonal
+                  </h2>
+                  <p className="text-sm text-slate-500">
+                    Cómo organizar tus sesiones para mejorar la sensibilidad metabólica y controlar el cortisol.
+                  </p>
+                </div>
+
+                <div className="grid grid-cols-1 md:grid-cols-2 gap-5">
+                  <div className="bg-white rounded-3xl p-6 border-2 border-indigo-200 space-y-2.5">
+                    <div className="flex items-center justify-between">
+                      <span className="text-2xl">🏋️</span>
+                      <span className="text-[11px] font-bold px-2.5 py-1 rounded-full bg-indigo-100 text-indigo-800">
+                        1º Más recomendado
+                      </span>
+                    </div>
+                    <h3 className="font-bold text-lg text-slate-900">Gimnasio de Fuerza (Piernas, Tronco y Core)</h3>
+                    <p className="text-xs sm:text-sm text-slate-600 leading-relaxed">
+                      El músculo esquelético es el principal tejido donde la hormona <strong>T4 se convierte en T3 activa</strong>. Trabajar grupos grandes (especialmente piernas y core) con descansos adecuados eleva el metabolismo basal sin disparar el cortisol.
+                    </p>
+                  </div>
+
+                  <div className="bg-white rounded-3xl p-6 border border-emerald-200 space-y-2.5">
+                    <div className="flex items-center justify-between">
+                      <span className="text-2xl">🚶</span>
+                      <span className="text-[11px] font-bold px-2.5 py-1 rounded-full bg-emerald-100 text-emerald-800">
+                        2º Regulador de estrés
+                      </span>
+                    </div>
+                    <h3 className="font-bold text-lg text-slate-900">Andar a ritmo vivo (Zona 2)</h3>
+                    <p className="text-xs sm:text-sm text-slate-600 leading-relaxed">
+                      Mantener el pulso en <strong>Zona 2</strong> (permitiendo hablar sin jadear) reduce el cortisol basal, mejora la sensibilidad a la insulina y facilita la recuperación entre sesiones más exigentes.
+                    </p>
+                  </div>
+
+                  <div className="bg-white rounded-3xl p-6 border border-sky-200 space-y-2.5">
+                    <div className="flex items-center justify-between">
+                      <span className="text-2xl">🏊</span>
+                      <span className="text-[11px] font-bold px-2.5 py-1 rounded-full bg-sky-100 text-sky-800">
+                        3º Equilibrio cardiovascular
+                      </span>
+                    </div>
+                    <h3 className="font-bold text-lg text-slate-900">Natación en Piscina</h3>
+                    <p className="text-xs sm:text-sm text-slate-600 leading-relaxed">
+                      Trabajo cardiovascular completo sin impacto articular. A ritmo continuo y moderado aporta un excelente estímulo aeróbico con baja inflamación sistémica.
+                    </p>
+                  </div>
+
+                  <div className="bg-white rounded-3xl p-6 border border-orange-200 space-y-2.5">
+                    <div className="flex items-center justify-between">
+                      <span className="text-2xl">🏀</span>
+                      <span className="text-[11px] font-bold px-2.5 py-1 rounded-full bg-orange-100 text-orange-800">
+                        4º Alta demanda (vigilar descanso)
+                      </span>
+                    </div>
+                    <h3 className="font-bold text-lg text-slate-900">Baloncesto</h3>
+                    <p className="text-xs sm:text-sm text-slate-600 leading-relaxed">
+                      Al combinar sprints y cambios de ritmo (Zonas 4 y 5), genera picos agudos de adrenalina y cortisol. Es ideal para tu capacidad anaeróbica; simplemente procura acompañarlo de buen descanso o una caminata suave al día siguiente.
+                    </p>
+                  </div>
+                </div>
+              </div>
+            )}
+          </main>
+
+          {/* BARRA INFERIOR MÓVIL */}
+          <nav className="md:hidden fixed bottom-0 inset-x-0 bg-white/95 backdrop-blur-md border-t border-slate-200 z-30 px-1 py-1.5">
+            <div className="flex items-center justify-around">
+              {[
+                { id: 'calendar', label: 'Calendario', icon: 'calendar' },
+                { id: 'recorder', label: 'Pulsera', icon: 'watch' },
+                { id: 'history', label: 'Análisis', icon: 'barChart' },
+                { id: 'import', label: 'Importar', icon: 'upload' },
+                { id: 'guide', label: 'Guía', icon: 'info' }
+              ].map((tab) => (
+                <button
+                  key={tab.id}
+                  onClick={() => setActiveTab(tab.id)}
+                  className={`flex flex-col items-center justify-center py-1.5 px-2 rounded-xl ${
+                    activeTab === tab.id ? 'text-emerald-700 bg-emerald-50 font-bold' : 'text-slate-500'
+                  }`}
+                >
+                  <Icon name={tab.icon} className="w-5 h-5" />
+                  <span className="text-[10px] mt-0.5">{tab.label}</span>
+                </button>
+              ))}
+            </div>
+          </nav>
+        </div>
+      );
+    }
+
+    const root = ReactDOM.createRoot(document.getElementById('root'));
+    root.render(<App />);
+  </script>
+</body>
+</html>
